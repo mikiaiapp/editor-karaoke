@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor Karaoke</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<aside id="lateral">
+  <h1>🎤 Editor Karaoke</h1>
+  <input id="buscar" type="search" placeholder="Buscar canción…" autocomplete="off">
+  <ul id="canciones"></ul>
+</aside>
+<main id="principal">
+  <div id="vacio">Elige una canción de la lista.</div>
+  <section id="editor" hidden>
+    <div id="aviso" hidden></div>
+    <div id="cabecera">
+      <strong id="titulo"></strong>
+      <span id="estado"></span>
+    </div>
+    <div id="reproductor">
+      <video id="video" controls playsinline preload="metadata"></video>
+      <div id="karaoke">
+        <div id="actual" class="frase"></div>
+        <div id="siguiente" class="frase peq"></div>
+      </div>
+    </div>
+    <div id="barra">
+      <label>Velocidad <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
+      <label class="check"><input type="checkbox" id="esduo"> Es un dúo</label>
+      <span id="cantantes" hidden>
+        <label><i class="p1"></i><input id="cant1" placeholder="Voz 1"></label>
+        <label><i class="p2"></i><input id="cant2" placeholder="Voz 2"></label>
+      </span>
+      <label class="check" id="envivo-etq" hidden><input type="checkbox" id="envivo"> Marcado en vivo (teclas 1 · 2 · 3)</label>
+      <span class="espacio"></span>
+      <button id="deshacer" title="Ctrl+Z">↶ Deshacer</button>
+      <button id="guardar" class="principal" title="Ctrl+S">💾 Guardar</button>
+    </div>
+    <div id="ayuda">Espacio: pausa · ←/→: ±2 s · Clic en el reloj de una frase: ir allí · Teclas 1/2/3: asignar voz a la frase que suena (con «Marcado en vivo») o a las seleccionadas.</div>
+    <div id="seleccion" hidden>
+      <span id="nsel"></span>
+      <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+    </div>
+    <ol id="lineas"></ol>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+services:
+  editor-karaoke:
+    build: .
+    container_name: editor-karaoke
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8097}:8097"
+    volumes:
+      # carpeta de canciones UltraStar (una carpeta por canción, con su .txt, vídeo y audio)
+      - ${KARAOKE_PATH:?define KARAOKE_PATH en las variables del stack}:/karaoke
+      # copias de seguridad de cada .txt antes de guardar
+      - ${DATA_PATH:-/volume1/docker/editor-karaoke/data}:/data
