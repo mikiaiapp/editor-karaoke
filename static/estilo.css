@@ -190,3 +190,34 @@ ol.pasos li::before{content:counter(p);position:absolute;left:0;top:-1px;width:2
 #est-det #estadisticas{margin-top:10px}
 .tarjeta-cancion .fav{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.55);border:0;border-radius:10px;padding:2px 8px;font-size:15px;color:#fff;opacity:.75}
 .tarjeta-cancion .fav.on{color:var(--ama);opacity:1}
+
+/* ---- iPhone y pantallas pequeñas ---- */
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);-webkit-text-size-adjust:100%}
+#barra-sup{padding-top:calc(10px + env(safe-area-inset-top))}
+.vista.pagina{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fila>*,#barra>*{min-width:0}
+@media (max-width:820px){
+  #quien{display:none}
+  #editor-cab{gap:8px}#titulo{font-size:16px;flex:1 1 100%;order:3}
+  #lineas li{flex-wrap:wrap;row-gap:4px}
+  #lineas li .texto{flex:1 1 100%;order:5;min-height:40px}
+  .reloj{width:auto;padding:5px 8px}
+  .voces button{padding:5px 12px;font-size:14px}
+  #barra{gap:10px}#cantantes{flex-wrap:wrap}#cantantes input{width:130px}
+  .selector{grid-template-columns:1fr}
+  .trabajo{grid-template-columns:34px 1fr}.trabajo>div:last-child{grid-column:1 / -1}
+  #modal,#menu-modal{padding:0;align-items:flex-end}
+  .ventana{max-width:none;border-radius:20px 20px 0 0;max-height:88vh}
+  .tarjeta{padding:20px}
+  #seleccion{top:calc(52px + env(safe-area-inset-top));flex-wrap:wrap}
+  .frase{font-size:22px}.frase.peq{font-size:16px}
+  #mapa{height:48px}
+  details.info,.caja{padding-left:12px;padding-right:12px}
+}
+@media (max-width:420px){
+  #rejilla{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+  .tarjeta-cancion .t{font-size:12.5px}.tarjeta-cancion .a{font-size:11.5px}
+  #abc button{min-width:26px;padding:6px 0}
+  #estadisticas{grid-template-columns:1fr 1fr}
+}

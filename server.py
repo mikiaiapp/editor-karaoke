@@ -20,6 +20,7 @@ import youtube
 
 DATOS = os.environ.get("DATA_DIR", "/data")
 PUERTO = int(os.environ.get("PORT", "8097"))
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 ESTATICOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 IGNORAR = {"Nuevas", "@eaDir", "#recycle"}
 BIBLIOTECA = os.path.realpath(os.environ.get("BIBLIOTECA_DIR", "/biblioteca"))     # única carpeta montada: de aquí se eligen las demás en Ajustes
@@ -245,7 +246,7 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == "/":
                 ruta = "/index.html"
             f = os.path.realpath(os.path.join(ESTATICOS, ruta.lstrip("/")))
-            if os.path.dirname(f) == os.path.realpath(ESTATICOS) and os.path.isfile(f):
+            if f.startswith(os.path.realpath(ESTATICOS) + os.sep) and os.path.isfile(f):
                 return self._fichero(f)
             return self._json({"error": "no encontrado"}, 404)
         except Exception as e:

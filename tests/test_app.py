@@ -49,6 +49,14 @@ def codigo_totp(secreto):
 
 try:
     a = Cliente()
+    for ruta, tipo in (("/", "text/html"), ("/manifest.webmanifest", "application/manifest+json"), ("/iconos/apple-touch-icon.png", "image/png"), ("/ptr.js", "javascript")):
+        r = urllib.request.urlopen(B + ruta)
+        assert r.status == 200 and tipo in r.headers["Content-Type"], ruta                 # iPhone: icono, manifiesto y deslizar para actualizar
+    assert b"viewport-fit=cover" in urllib.request.urlopen(B + "/").read() and b"maximum-scale" not in urllib.request.urlopen(B + "/").read()   # zoom con la pinza permitido
+    try:
+        urllib.request.urlopen(B + "/iconos/../../server.py"); raise SystemExit("ruta fuera de static")
+    except urllib.error.HTTPError as e:
+        assert e.code == 404
     assert a("/api/yo", esperado=401) is not None
     assert a("/api/canciones", esperado=401) is not None
     assert a("/api/auth/info")["registro_abierto"] is True

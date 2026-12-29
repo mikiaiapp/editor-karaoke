@@ -15,6 +15,7 @@ Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspb
 | ⬇️ **Descargas de YouTube** | Pega el enlace de un vídeo o de una lista: se guarda en 1080p (o mp3) como `Artista_Título`. |
 | ⚙️ **Conversión automática** | Opcional: convierte cada vídeo descargado en una canción UltraStar completa (separa la voz, reconoce la letra y saca el tono de cada sílaba). |
 | 📋 **Limpiar tu lista de YouTube** | Opcional: al descargar una lista tuya, quita de ella cada vídeo ya bajado. |
+| 📱 **iPhone y móvil** | Diseño adaptable, icono en la pantalla de inicio (se puede «Añadir a pantalla de inicio»), zoom con la pinza y deslizar hacia abajo para actualizar. |
 | 👤 **Usuarios** | Cada persona tiene su cuenta, sus carpetas y sus credenciales. |
 
 ## 🚀 Instalar con Docker

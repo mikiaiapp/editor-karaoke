@@ -715,3 +715,16 @@ $("ad-registro").onchange = async () => { try { await api("/api/admin/registro",
   if (p.get("action") === "reset") { AUTH.token = p.get("token"); $("auth").hidden = false; modoAuth("restablecer", "Escribe tu nueva contraseña."); return; }
   try { await entrar(); } catch (e) { $("auth").hidden = false; modoAuth(info.hay_usuarios === false ? "registro" : "acceso", info.hay_usuarios === false ? "Primera vez: crea la cuenta de administrador." : ""); }
 })();
+
+// ---------- Deslizar hacia abajo para actualizar (sin recargar la página) ----------
+window.addEventListener("ptr:refresh", async (e) => {
+  e.preventDefault();
+  try {
+    if (S.vista === "editor") {
+      if (S.sucio && !confirm("Hay cambios sin guardar; al actualizar se perderán. ¿Seguir?")) return;
+      marcarSucio(false); await abrir(S.nombre);
+    } else if (S.vista === "descargas") await pintarTrabajos();
+    else if (S.vista === "ajustes") await cargarAjustes();
+    else await cargarLista();
+  } catch (err) { /* sin sesión: ya se muestra el acceso */ }
+});
