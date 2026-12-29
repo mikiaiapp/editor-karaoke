@@ -7,7 +7,7 @@ Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspb
 ## ✨ Qué puedes hacer
 | | |
 |---|---|
-| 🎵 **Biblioteca** | Cuadrícula de carátulas con búsqueda, abecedario, filtros (dúos, novedades) y estadísticas. |
+| 🎵 **Biblioteca** | Selector de canciones con cuadrícula de carátulas: búsqueda por artista, título, género, idioma o año; orden por artista o título; vista de artistas; abecedario; novedades (último día, semana o mes); listas (favoritas ★, Navidad, infantiles, décadas) y estadísticas. |
 | ✏️ **Corregir la letra** | Edita cada frase como texto normal mientras suena el vídeo; la app reparte las sílabas sobre las notas. |
 | 👥 **Dúos** | Marca qué voz canta cada frase (a mano, por selección o en vivo con las teclas 1 · 2 · 3) y pon el nombre de cada cantante. |
 | 🗺️ **Mapa de la canción** | Una barra con todas las frases por colores; los huecos sin letra salen marcados en rojo. |

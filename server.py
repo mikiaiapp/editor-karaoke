@@ -70,8 +70,20 @@ def listar(uid):
                 cab[k.strip().upper()] = v.strip()
             cover = cab.get("COVER")
             _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
+                                   "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
                                    "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
+    # «añadida»: la primera vez que la biblioteca ve una canción (en el primer escaneo, 0: no cuenta como novedad)
+    vistas = {x["nombre"]: x["visto"] for x in db.q("SELECT nombre, visto FROM vistas WHERE usuario_id=?", (uid,))}
+    primera = not vistas
+    favs = {x["nombre"] for x in db.q("SELECT nombre FROM favoritas WHERE usuario_id=?", (uid,))}
+    ahora = time.time()
+    for c in res:
+        if c["nombre"] not in vistas:
+            vistas[c["nombre"]] = 0 if primera else ahora
+            db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
+        c["anadida"] = vistas[c["nombre"]]
+        c["fav"] = c["nombre"] in favs
     return res
 
 
@@ -338,6 +350,14 @@ class Manejador(BaseHTTPRequestHandler):
             if nuevo.get("modelo") not in (None, "", "tiny", "base", "small", "medium", "large-v3"):
                 raise ValueError("Modelo no válido")
             return self._json({"ajustes": db.ajustes_set(uid, nuevo)})
+        if ruta == "/api/favorita":
+            if not carpeta_segura(uid, d["c"]):
+                raise ValueError("canción no encontrada")
+            if d.get("valor"):
+                db.ejecutar("INSERT OR IGNORE INTO favoritas(usuario_id,nombre) VALUES(?,?)", (uid, d["c"]))
+            else:
+                db.ejecutar("DELETE FROM favoritas WHERE usuario_id=? AND nombre=?", (uid, d["c"]))
+            return self._json({"ok": True})
         if ruta == "/api/explorar/crear":
             padre = os.path.realpath(d.get("ruta", ""))
             nombre = re.sub(r'[\\/:*?"<>|]+', "_", str(d.get("nombre", "")).strip()).strip(" .")

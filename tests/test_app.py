@@ -108,6 +108,12 @@ try:
     assert os.path.isdir(desc)
     lista = d("/api/canciones")
     assert [x["nombre"] for x in lista] == ["Artista - Tema"], lista
+    assert lista[0]["anadida"] == 0 and lista[0]["fav"] is False and lista[0]["titulo"] == "Tema" and lista[0]["artista"] == "Artista"   # primer escaneo: no es novedad
+    d("/api/favorita", {"c": "Artista - Tema", "valor": True})
+    assert d("/api/canciones")[0]["fav"] is True
+    d("/api/favorita", {"c": "../x", "valor": True}, 400)
+    d("/api/favorita", {"c": "Artista - Tema", "valor": False})
+    assert d("/api/canciones")[0]["fav"] is False
     cn = d("/api/cancion?c=" + urllib.request.quote("Artista - Tema"))
     assert len(cn["modelo"]["lineas"]) == 2
     d("/api/cancion?c=..%2F..%2Fetc", esperado=404)

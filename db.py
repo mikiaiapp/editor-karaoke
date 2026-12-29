@@ -21,6 +21,8 @@ def iniciar(ruta):
             admin INTEGER NOT NULL DEFAULT 0, verificado INTEGER NOT NULL DEFAULT 0, tok_verif TEXT,
             tok_rec TEXT, tok_rec_exp REAL, totp_secreto TEXT, totp_activo INTEGER NOT NULL DEFAULT 0, creado REAL);
         CREATE TABLE IF NOT EXISTS ajustes(usuario_id INTEGER PRIMARY KEY, datos TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS vistas(usuario_id INTEGER NOT NULL, nombre TEXT NOT NULL, visto REAL NOT NULL, PRIMARY KEY(usuario_id, nombre));
+        CREATE TABLE IF NOT EXISTS favoritas(usuario_id INTEGER NOT NULL, nombre TEXT NOT NULL, PRIMARY KEY(usuario_id, nombre));
         CREATE TABLE IF NOT EXISTS global(clave TEXT PRIMARY KEY, valor TEXT);
         CREATE TABLE IF NOT EXISTS trabajos(
             id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, estado TEXT NOT NULL,

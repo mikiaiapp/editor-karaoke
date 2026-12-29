@@ -46,12 +46,16 @@
       <button class="gran" data-ir="ajustes">⚙️ Ir a Ajustes</button>
     </div>
     <div id="panel-canciones">
-      <div class="buscador"><span>🔍</span><input id="buscar" type="search" placeholder="Artista o título" autocomplete="off"></div>
+      <div class="buscador"><span>🎤</span><input id="buscar" type="search" placeholder="Artista, título, género, idioma o año" autocomplete="off"></div>
       <div class="chips" id="filtros">
-        <button data-f="todas" class="sel">🎵 Todas</button><button data-f="duo">👥 Dúos</button><button data-f="nuevas">🆕 Novedades</button>
+        <button id="f-orden">Orden: artista</button>
+        <button id="f-artistas">👤 Artistas</button>
+        <button id="f-novedades">Novedades</button>
+        <button id="f-listas">📋 Listas</button>
       </div>
       <div id="abc"></div>
-      <div id="estadisticas"></div>
+      <div id="migas" hidden><button id="m-volver">← Artistas</button> <strong id="m-artista"></strong></div>
+      <details id="est-det"><summary>📊 Estadísticas de la biblioteca</summary><div id="estadisticas"></div></details>
       <div id="estado-lista" class="estado"></div>
       <div id="rejilla"></div>
     </div>
@@ -192,6 +196,14 @@
       <label class="check"><input type="checkbox" id="ad-registro"><span class="sw"></span> Permitir que se registren usuarios nuevos</label>
       <p class="nota">El primer usuario es el administrador. Cada usuario tiene sus propias carpetas, trabajos y credenciales. Usuarios: <span id="ad-usuarios"></span></p>
     </section>
+  </div>
+</div>
+
+<!-- Menú de opciones (Novedades, Listas) -->
+<div id="menu-modal" hidden>
+  <div class="ventana pequena">
+    <div class="ventana-cab"><strong id="mo-titulo"></strong><button id="mo-cerrar">✖</button></div>
+    <ul id="mo-lista"></ul>
   </div>
 </div>
 

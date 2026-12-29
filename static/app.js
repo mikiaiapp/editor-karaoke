@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: [], yo: null, tramo: null,
-  filtro: "todas", letra: "", busqueda: "", ajustes: null, vista: "canciones"};
+  letra: "", busqueda: "", ajustes: null, vista: "canciones"};
 
 function el(tag, props, ...hijos) {
   const e = document.createElement(tag);
@@ -42,48 +42,89 @@ document.querySelectorAll("#barra-sup nav button").forEach((b) => { b.onclick = 
 document.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => vista(b.dataset.ir); });
 $("volver").onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; marcarSucio(false); vista("canciones"); };
 
-// ---------- Canciones: cuadrícula, filtros y estadísticas ----------
+// ---------- Canciones: selector como el de la app de karaoke ----------
+const LISTAS = ["Todas", "★ Favoritas", "Navidad", "Infantiles", "Años 70", "Años 80", "Años 90", "Años 2000", "Años 2010"];
+const NOVEDADES = [["Todas las canciones", 0], ["Último día", 1], ["Última semana", 7], ["Último mes", 30]];
+Object.assign(S, {orden: "artista", verArtistas: false, dias: 0, lista: [], listaSel: 0, artista: null});
+S.lista = [];
 async function cargarLista() {
   S.lista = await api("/api/canciones");
-  const sinCarpeta = !S.ajustes ? false : !S.ajustes.canciones;
   if (!S.ajustes) { try { S.ajustes = (await api("/api/ajustes")).ajustes; } catch (e) { /* */ } }
   const vacia = !S.ajustes || !S.ajustes.canciones;
   $("bienvenida").hidden = !vacia;
   $("panel-canciones").hidden = vacia;
   pintarLista();
 }
-const clave = (c) => (c.artista || c.nombre).toLowerCase();
+const sinTildes = (t) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const claveArtista = (c) => sinTildes((c.artista || "").trim());
+function inicial(txt) {
+  const p = (txt || "").trim().split("").find((ch) => /[A-Za-z\u00C0-\u024F0-9]/.test(ch));
+  if (!p) return "#";
+  const u = p.toUpperCase();
+  if (u === "Ñ") return "Ñ";
+  const b = u.normalize("NFD")[0];
+  return b >= "A" && b <= "Z" ? b : "#";
+}
+const NAVIDAD = /navidad|christmas|villancico|xmas/, INFANTIL = /infantil|disney|niños|children|kids/;
 function filtradas() {
-  const q = S.busqueda.toLowerCase();
-  let ls = S.lista.filter((c) => (c.nombre + " " + c.artista + " " + c.titulo).toLowerCase().includes(q));
-  if (S.filtro === "duo") ls = ls.filter((c) => c.duo);
-  if (S.filtro === "nuevas") ls = ls.filter((c) => Date.now() / 1000 - c.mtime < 30 * 86400).sort((a, b) => b.mtime - a.mtime);
-  if (S.letra) ls = ls.filter((c) => { const p = clave(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0).toUpperCase(); return S.letra === "#" ? !/[A-Z]/.test(p) : p === S.letra; });
+  const palabras = sinTildes(S.busqueda).split(" ").filter(Boolean);
+  let ls = S.lista.filter((c) => { const t = sinTildes(c.artista + " " + c.titulo + " " + c.genero + " " + c.idioma + " " + c.anio); return palabras.every((w) => t.includes(w)); });
+  if (S.letra) ls = ls.filter((c) => inicial(S.orden === "titulo" && !S.verArtistas ? c.titulo : c.artista) === S.letra);
+  ls.sort((a, b) => S.orden === "titulo" ? a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()) : (claveArtista(a).localeCompare(claveArtista(b)) || a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase())));
+  if (S.dias > 0) { const desde = Date.now() / 1000 - S.dias * 86400; ls = ls.filter((c) => c.anadida > desde).sort((a, b) => b.anadida - a.anadida); }
+  const etiq = (c) => sinTildes(c.genero + " " + c.titulo + " " + c.nombre);
+  if (S.listaSel === 1) ls = ls.filter((c) => c.fav);
+  else if (S.listaSel === 2) ls = ls.filter((c) => NAVIDAD.test(etiq(c)));
+  else if (S.listaSel === 3) ls = ls.filter((c) => INFANTIL.test(etiq(c)));
+  else if (S.listaSel >= 4) { const pre = ["197", "198", "199", "200", "201"][S.listaSel - 4]; ls = ls.filter((c) => (c.anio || "").startsWith(pre)); }
+  if (S.artista) ls = ls.filter((c) => claveArtista(c) === S.artista).sort((a, b) => a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()));
   return ls;
+}
+function tarjeta(titulo, sub, cover, nombreCover, onclick, extra) {
+  const t = el("div", {className: "tarjeta-cancion", tabIndex: 0, title: titulo + " — " + sub});
+  t.append(cover ? el("img", {src: urlMedio(nombreCover, cover), loading: "lazy", alt: ""}) : el("div", {className: "sin", textContent: "🎤"}));
+  t.append(el("div", {className: "pie"}, el("div", {className: "t", textContent: titulo}), el("div", {className: "a", textContent: sub})));
+  if (extra) extra.forEach((x) => t.append(x));
+  t.onclick = onclick;
+  t.onkeydown = (e) => { if (e.key === "Enter") onclick(); };
+  return t;
 }
 function pintarLista() {
   const abc = $("abc");
   if (!abc.children.length) {
-    for (const l of ["Todas", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]) {
+    for (const l of ["Todas", "#", ..."ABCDEFGHIJKLMN", "Ñ", ..."OPQRSTUVWXYZ"]) {
       const b = el("button", {textContent: l, className: l === "Todas" ? "sel" : ""});
-      b.onclick = () => { S.letra = l === "Todas" ? "" : l; [...abc.children].forEach((x) => x.classList.toggle("sel", x === b)); pintarLista(); };
+      b.onclick = () => { S.letra = l === "Todas" ? "" : l; S.artista = null; [...abc.children].forEach((x) => x.classList.toggle("sel", x === b)); pintarLista(); };
       abc.append(b);
     }
   }
+  $("f-orden").textContent = "Orden: " + (S.orden === "titulo" ? "título" : "artista");
+  $("f-artistas").classList.toggle("act", S.verArtistas);
+  $("f-novedades").textContent = S.dias ? NOVEDADES.find((n) => n[1] === S.dias)[0] : "Novedades"; $("f-novedades").classList.toggle("act", !!S.dias);
+  $("f-listas").textContent = S.listaSel ? LISTAS[S.listaSel] : "📋 Listas"; $("f-listas").classList.toggle("act", !!S.listaSel);
   const ls = filtradas();
   const g = $("rejilla");
   g.replaceChildren();
-  for (const c of ls.slice(0, 600)) {
-    const t = el("div", {className: "tarjeta-cancion", tabIndex: 0, title: c.nombre});
-    t.append(c.cover ? el("img", {src: urlMedio(c.nombre, c.cover), loading: "lazy", alt: ""}) : el("div", {className: "sin", textContent: "🎤"}));
-    t.append(el("div", {className: "pie"}, el("div", {className: "t", textContent: c.titulo}), el("div", {className: "a", textContent: c.artista})));
-    if (c.duo) t.append(el("div", {className: "ins", textContent: "👥"}));
-    t.onclick = () => abrir(c.nombre);
-    t.onkeydown = (e) => { if (e.key === "Enter") abrir(c.nombre); };
-    g.append(t);
+  $("migas").hidden = !S.artista;
+  if (S.artista) $("m-artista").textContent = (ls[0] && ls[0].artista) || "";
+  if (S.verArtistas && !S.artista) {
+    const grupos = new Map();
+    ls.forEach((c) => { const k = claveArtista(c); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
+    const arr = [...grupos.values()];
+    for (const gr of arr.slice(0, 600)) {
+      const primero = gr.find((c) => c.cover) || gr[0];
+      g.append(tarjeta(gr[0].artista || "—", gr.length === 1 ? "1 canción" : gr.length + " canciones", primero.cover, primero.nombre, () => { S.artista = claveArtista(gr[0]); pintarLista(); scrollTo(0, 0); }));
+    }
+    $("estado-lista").textContent = arr.length + " artistas · " + ls.length + " canciones";
+  } else {
+    for (const c of ls.slice(0, 600)) {
+      const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
+      star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
+      const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
+      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => abrir(c.nombre), extra));
+    }
+    $("estado-lista").textContent = ls.length + " canciones" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
   }
-  const artistas = new Set(ls.map(clave)).size;
-  $("estado-lista").textContent = ls.length + " canciones · " + artistas + " artistas" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
   pintarEstadisticas();
 }
 function pintarEstadisticas() {
@@ -91,25 +132,38 @@ function pintarEstadisticas() {
   cont.replaceChildren();
   const ls = S.lista;
   if (!ls.length) return;
-  const duos = ls.filter((c) => c.duo).length, nuevas = ls.filter((c) => Date.now() / 1000 - c.mtime < 7 * 86400).length;
+  const duos = ls.filter((c) => c.duo).length, nuevas = ls.filter((c) => c.anadida > Date.now() / 1000 - 7 * 86400).length;
   cont.append(el("div", {className: "estad"}, el("div", {className: "num", textContent: ls.length}), el("div", {className: "et", textContent: "🎵 canciones"})));
-  // donut solo / dúo
   const donut = sv("svg", {viewBox: "0 0 42 42", width: 78, height: 78});
   const circ = 2 * Math.PI * 15.9155, parte = ls.length ? duos / ls.length * circ : 0;
   donut.append(sv("circle", {cx: 21, cy: 21, r: 15.9155, fill: "none", stroke: "#00e5ff", "stroke-width": 6}));
   donut.append(sv("circle", {cx: 21, cy: 21, r: 15.9155, fill: "none", stroke: "#ffd600", "stroke-width": 6, "stroke-dasharray": parte + " " + (circ - parte), "stroke-dashoffset": 25}));
-  cont.append(el("div", {className: "estad"}, donut, el("div", {className: "et", innerHTML: ""}, el("div", {textContent: "🎤 " + (ls.length - duos) + " solistas"}), el("div", {textContent: "👥 " + duos + " dúos"}))));
+  cont.append(el("div", {className: "estad"}, donut, el("div", {className: "et"}, el("div", {textContent: "🎤 " + (ls.length - duos) + " solistas"}), el("div", {textContent: "👥 " + duos + " dúos"}))));
   cont.append(el("div", {className: "estad"}, el("div", {className: "num", textContent: nuevas}), el("div", {className: "et", textContent: "🆕 nuevas esta semana"})));
-  // top artistas
   const cuenta = {};
   ls.forEach((c) => { const a = c.artista || "—"; cuenta[a] = (cuenta[a] || 0) + 1; });
   const top = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 5), max = top[0][1];
   const barras = el("div", {className: "barras"});
   top.forEach(([a, n]) => { const i = el("i"); i.style.width = (n / max * 100) + "%"; barras.append(el("div", {className: "b"}, el("span", {textContent: a}), el("span", {}, i), el("span", {textContent: n}))); });
-  cont.append(el("div", {className: "estad", style: "grid-column:span 1"}, barras));
+  cont.append(el("div", {className: "estad"}, barras));
 }
-$("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); pintarLista(); };
-document.querySelectorAll("#filtros button").forEach((b) => { b.onclick = () => { S.filtro = b.dataset.f; document.querySelectorAll("#filtros button").forEach((x) => x.classList.toggle("sel", x === b)); pintarLista(); }; });
+function menuOpciones(titulo, opciones, actual) {
+  return new Promise((resolver) => {
+    const m = $("menu-modal"), ul = $("mo-lista");
+    $("mo-titulo").textContent = titulo;
+    ul.replaceChildren();
+    const cerrar = (v) => { m.hidden = true; resolver(v); };
+    opciones.forEach((o, i) => { const li = el("li", {textContent: o, tabIndex: 0, className: i === actual ? "sel" : ""}); li.onclick = () => cerrar(i); li.onkeydown = (e) => { if (e.key === "Enter") cerrar(i); }; ul.append(li); });
+    $("mo-cerrar").onclick = () => cerrar(null);
+    m.hidden = false;
+  });
+}
+$("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); S.artista = null; pintarLista(); };
+$("f-orden").onclick = () => { S.orden = S.orden === "artista" ? "titulo" : "artista"; S.artista = null; pintarLista(); };
+$("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = null; pintarLista(); };
+$("f-novedades").onclick = async () => { const i = await menuOpciones("🆕 Novedades", NOVEDADES.map((n) => n[0]), NOVEDADES.findIndex((n) => n[1] === S.dias)); if (i !== null) { S.dias = NOVEDADES[i][1]; S.artista = null; pintarLista(); } };
+$("f-listas").onclick = async () => { const i = await menuOpciones("📋 Listas (marca favoritas con la ★ de cada canción)", LISTAS, S.listaSel); if (i !== null) { S.listaSel = i; S.artista = null; pintarLista(); } };
+$("m-volver").onclick = () => { S.artista = null; pintarLista(); };
 $("azar").onclick = () => { const ls = filtradas(); if (ls.length) abrir(ls[Math.floor(Math.random() * ls.length)].nombre); };
 
 // ---------- Abrir ----------
