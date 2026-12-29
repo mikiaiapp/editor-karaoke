@@ -94,6 +94,8 @@ def _descarga(t):
     uid, d = t["usuario_id"], t["datos"]
     aj = db.ajustes_get(uid)
     carpeta = aj["descargas"]
+    if not carpeta:
+        raise RuntimeError("Elige antes la carpeta de descargas en Ajustes.")
     os.makedirs(carpeta, exist_ok=True)
     url, modo = d["url"], d.get("modo", "video")
     with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "ignoreerrors": True, "extract_flat": "in_playlist", "skip_download": True}) as y:
@@ -148,6 +150,8 @@ def _procesar(t):
     aj = db.ajustes_get(uid)
     if not herramientas.estado()["listo"]:
         raise RuntimeError("Las herramientas de procesado no están instaladas (Ajustes → Herramientas de procesado).")
+    if not aj["canciones"] or not aj["descargas"]:
+        raise RuntimeError("Elige antes las carpetas de descargas y de canciones en Ajustes.")
     os.makedirs(aj["canciones"], exist_ok=True)
     cmd = [herramientas.python(), os.path.join(AQUI, "procesado", "extraer.py"), "--entrada", aj["descargas"], "--salida", aj["canciones"],
            "--local", os.path.join(DATOS, "procesado"), "--idioma", aj["idioma"]]

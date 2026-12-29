@@ -6,7 +6,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, RAIZ)
 tmp = tempfile.mkdtemp()
-datos, canc, desc = (os.path.join(tmp, n) for n in ("datos", "canciones", "descargas"))
+datos, canc, desc = (os.path.join(tmp, n) for n in ("datos", "bib/canciones", "bib/descargas"))
+bib = os.path.join(tmp, "bib")
 os.makedirs(canc)
 # una canción de prueba mínima
 c1 = os.path.join(canc, "Artista - Tema")
@@ -15,7 +16,7 @@ open(os.path.join(c1, "Artista - Tema.txt"), "w").write("#TITLE:Tema\n#ARTIST:Ar
 open(os.path.join(c1, "a.mp3"), "wb").write(b"x" * 1000)
 PUERTO = 18097
 env = {k: v for k, v in os.environ.items() if not k.startswith(("SMTP_", "CENTRAL_EMAIL", "GMAIL"))}   # nunca enviar correos reales desde la prueba
-env.update(dict(DATA_DIR=datos, PORT=str(PUERTO), JWT_SECRET="prueba", APP_URL="http://localhost:%d" % PUERTO))
+env.update(dict(BIBLIOTECA_DIR=bib, DATA_DIR=datos, PORT=str(PUERTO), JWT_SECRET="prueba", APP_URL="http://localhost:%d" % PUERTO))
 log = open(os.path.join(tmp, "servidor.log"), "w")
 srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "server.py")], env=env, stdout=log, stderr=log)
 time.sleep(2)
@@ -93,8 +94,15 @@ try:
     d("/api/auth/cambiar", {"actual": "nueva1", "nueva": "nueva3"})
     # ajustes y canciones
     aj = d("/api/ajustes")
-    assert aj["ajustes"]["canciones"] == "/karaoke" and aj["admin"]["registro_abierto"] is False
+    assert aj["ajustes"]["canciones"] == "" and aj["admin"]["registro_abierto"] is False and aj["biblioteca"] == os.path.realpath(bib)
+    assert d("/api/canciones") == []                                                      # sin carpeta elegida
     d("/api/ajustes", {"canciones": "relativa"}, 400)
+    d("/api/ajustes", {"canciones": "/etc"}, 400)                                         # fuera de la biblioteca
+    ex = d("/api/explorar?ruta=" + urllib.request.quote(bib))
+    assert ex["padre"] is None and "canciones" in ex["carpetas"], ex
+    assert d("/api/explorar?ruta=/etc")["ruta"] == os.path.realpath(bib)                  # no sale de la biblioteca
+    assert "Nueva" in d("/api/explorar/crear", {"ruta": bib, "nombre": "Nueva"})["ruta"]
+    d("/api/explorar/crear", {"ruta": "/etc", "nombre": "x"}, 400)
     d("/api/ajustes", {"canciones": canc, "descargas": desc, "modelo": "enorme"}, 400)
     d("/api/ajustes", {"canciones": canc, "descargas": desc, "procesar": False})
     assert os.path.isdir(desc)

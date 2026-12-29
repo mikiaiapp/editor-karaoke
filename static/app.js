@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: [], yo: null, tramo: null};
+const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: [], yo: null, tramo: null,
+  filtro: "todas", letra: "", busqueda: "", ajustes: null, vista: "canciones"};
 
 function el(tag, props, ...hijos) {
   const e = document.createElement(tag);
@@ -23,50 +24,118 @@ const t0 = (l) => seg(l.notas[0].ini);
 const t1 = (l) => { const n = l.notas[l.notas.length - 1]; return seg(n.ini + n.dur); };
 const reloj = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ":" + (t - m * 60).toFixed(1).padStart(4, "0"); };
 const textoLinea = (l) => l.notas.map((n) => n.txt).join("").trim();
+const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "/" + encodeURIComponent(fichero);
 
-// ---------- Lista de canciones ----------
+// ---------- Vistas ----------
+function vista(nombre) {
+  S.vista = nombre;
+  for (const v of ["canciones", "editor", "descargas", "ajustes"]) $("vista-" + v).hidden = v !== nombre;
+  const activa = nombre === "editor" ? "canciones" : nombre;
+  document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
+  if (nombre !== "editor") $("video").pause();
+  if (nombre === "descargas") pintarTrabajos();
+  if (nombre === "ajustes") cargarAjustes();
+  if (nombre === "canciones") cargarLista();
+  scrollTo(0, 0);
+}
+document.querySelectorAll("#barra-sup nav button").forEach((b) => { b.onclick = () => vista(b.dataset.vista); });
+document.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => vista(b.dataset.ir); });
+$("volver").onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; marcarSucio(false); vista("canciones"); };
+
+// ---------- Canciones: cuadrícula, filtros y estadísticas ----------
 async function cargarLista() {
   S.lista = await api("/api/canciones");
+  const sinCarpeta = !S.ajustes ? false : !S.ajustes.canciones;
+  if (!S.ajustes) { try { S.ajustes = (await api("/api/ajustes")).ajustes; } catch (e) { /* */ } }
+  const vacia = !S.ajustes || !S.ajustes.canciones;
+  $("bienvenida").hidden = !vacia;
+  $("panel-canciones").hidden = vacia;
   pintarLista();
 }
-function pintarLista() {
-  const f = $("buscar").value.trim().toLowerCase();
-  const ul = $("canciones");
-  ul.replaceChildren();
-  for (const c of S.lista.filter((c) => c.nombre.toLowerCase().includes(f))) {
-    const li = el("li", {className: c.nombre === S.nombre ? "sel" : ""}, c.nombre);
-    if (c.duo) li.append(el("span", {className: "insignia", textContent: "dúo"}));
-    li.onclick = () => abrir(c.nombre);
-    ul.append(li);
-  }
+const clave = (c) => (c.artista || c.nombre).toLowerCase();
+function filtradas() {
+  const q = S.busqueda.toLowerCase();
+  let ls = S.lista.filter((c) => (c.nombre + " " + c.artista + " " + c.titulo).toLowerCase().includes(q));
+  if (S.filtro === "duo") ls = ls.filter((c) => c.duo);
+  if (S.filtro === "nuevas") ls = ls.filter((c) => Date.now() / 1000 - c.mtime < 30 * 86400).sort((a, b) => b.mtime - a.mtime);
+  if (S.letra) ls = ls.filter((c) => { const p = clave(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0).toUpperCase(); return S.letra === "#" ? !/[A-Z]/.test(p) : p === S.letra; });
+  return ls;
 }
-$("buscar").oninput = pintarLista;
+function pintarLista() {
+  const abc = $("abc");
+  if (!abc.children.length) {
+    for (const l of ["Todas", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]) {
+      const b = el("button", {textContent: l, className: l === "Todas" ? "sel" : ""});
+      b.onclick = () => { S.letra = l === "Todas" ? "" : l; [...abc.children].forEach((x) => x.classList.toggle("sel", x === b)); pintarLista(); };
+      abc.append(b);
+    }
+  }
+  const ls = filtradas();
+  const g = $("rejilla");
+  g.replaceChildren();
+  for (const c of ls.slice(0, 600)) {
+    const t = el("div", {className: "tarjeta-cancion", tabIndex: 0, title: c.nombre});
+    t.append(c.cover ? el("img", {src: urlMedio(c.nombre, c.cover), loading: "lazy", alt: ""}) : el("div", {className: "sin", textContent: "🎤"}));
+    t.append(el("div", {className: "pie"}, el("div", {className: "t", textContent: c.titulo}), el("div", {className: "a", textContent: c.artista})));
+    if (c.duo) t.append(el("div", {className: "ins", textContent: "👥"}));
+    t.onclick = () => abrir(c.nombre);
+    t.onkeydown = (e) => { if (e.key === "Enter") abrir(c.nombre); };
+    g.append(t);
+  }
+  const artistas = new Set(ls.map(clave)).size;
+  $("estado-lista").textContent = ls.length + " canciones · " + artistas + " artistas" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
+  pintarEstadisticas();
+}
+function pintarEstadisticas() {
+  const cont = $("estadisticas");
+  cont.replaceChildren();
+  const ls = S.lista;
+  if (!ls.length) return;
+  const duos = ls.filter((c) => c.duo).length, nuevas = ls.filter((c) => Date.now() / 1000 - c.mtime < 7 * 86400).length;
+  cont.append(el("div", {className: "estad"}, el("div", {className: "num", textContent: ls.length}), el("div", {className: "et", textContent: "🎵 canciones"})));
+  // donut solo / dúo
+  const donut = sv("svg", {viewBox: "0 0 42 42", width: 78, height: 78});
+  const circ = 2 * Math.PI * 15.9155, parte = ls.length ? duos / ls.length * circ : 0;
+  donut.append(sv("circle", {cx: 21, cy: 21, r: 15.9155, fill: "none", stroke: "#00e5ff", "stroke-width": 6}));
+  donut.append(sv("circle", {cx: 21, cy: 21, r: 15.9155, fill: "none", stroke: "#ffd600", "stroke-width": 6, "stroke-dasharray": parte + " " + (circ - parte), "stroke-dashoffset": 25}));
+  cont.append(el("div", {className: "estad"}, donut, el("div", {className: "et", innerHTML: ""}, el("div", {textContent: "🎤 " + (ls.length - duos) + " solistas"}), el("div", {textContent: "👥 " + duos + " dúos"}))));
+  cont.append(el("div", {className: "estad"}, el("div", {className: "num", textContent: nuevas}), el("div", {className: "et", textContent: "🆕 nuevas esta semana"})));
+  // top artistas
+  const cuenta = {};
+  ls.forEach((c) => { const a = c.artista || "—"; cuenta[a] = (cuenta[a] || 0) + 1; });
+  const top = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 5), max = top[0][1];
+  const barras = el("div", {className: "barras"});
+  top.forEach(([a, n]) => { const i = el("i"); i.style.width = (n / max * 100) + "%"; barras.append(el("div", {className: "b"}, el("span", {textContent: a}), el("span", {}, i), el("span", {textContent: n}))); });
+  cont.append(el("div", {className: "estad", style: "grid-column:span 1"}, barras));
+}
+$("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); pintarLista(); };
+document.querySelectorAll("#filtros button").forEach((b) => { b.onclick = () => { S.filtro = b.dataset.f; document.querySelectorAll("#filtros button").forEach((x) => x.classList.toggle("sel", x === b)); pintarLista(); }; });
+$("azar").onclick = () => { const ls = filtradas(); if (ls.length) abrir(ls[Math.floor(Math.random() * ls.length)].nombre); };
 
 // ---------- Abrir ----------
 async function abrir(nombre) {
-  if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+  if (S.sucio && S.nombre !== nombre && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
   let d;
   try { d = await api("/api/cancion?c=" + encodeURIComponent(nombre)); } catch (e) { alert(e.message); return; }
-  S.nombre = nombre; S.modelo = d.modelo; S.medios = d.medios; S.hist = []; S.sel.clear(); S.ultimo = null; S.activa = -1;
+  S.nombre = nombre; S.modelo = d.modelo; S.medios = d.medios; S.hist = []; S.sel.clear(); S.ultimo = null; S.activa = -1; S.tramo = null;
   marcarSucio(false);
-  $("vacio").hidden = true; $("editor").hidden = false;
+  vista("editor");
   $("titulo").textContent = nombre;
   const v = $("video");
   const f = d.medios.video || d.medios.mp3;
-  v.src = f ? "/medio/" + encodeURIComponent(nombre) + "/" + encodeURIComponent(f) : "";
+  v.src = f ? urlMedio(nombre, f) : "";
   v.playbackRate = parseFloat($("velocidad").value);
   $("esduo").checked = !!S.modelo.cantantes;
   $("cant1").value = (S.modelo.cantantes && S.modelo.cantantes[0]) || "";
   $("cant2").value = (S.modelo.cantantes && S.modelo.cantantes[1]) || "";
   const aviso = $("aviso");
   aviso.hidden = !S.modelo.relativo && !!f;
-  aviso.textContent = S.modelo.relativo ? "Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "No hay vídeo ni audio en esta carpeta.";
+  aviso.textContent = S.modelo.relativo ? "⚠️ Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "⚠️ No hay vídeo ni audio en esta carpeta.";
   $("guardar").disabled = !!S.modelo.relativo;
+  $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
   ajustarDuo();
   pintarLineas();
-  pintarLista();
 }
-
 function ajustarDuo() {
   const duo = $("esduo").checked;
   $("cantantes").hidden = !duo;
@@ -74,6 +143,7 @@ function ajustarDuo() {
   $("lineas").classList.toggle("sin-duo", !duo);
   if (!duo) $("envivo").checked = false;
   actualizarSeleccion();
+  if (S.modelo) pintarMapa();
 }
 
 // ---------- Cambios, historial y guardado ----------
@@ -137,6 +207,7 @@ function pintarLineas() {
   });
   S.sel.forEach((i) => ol.children[i] && ol.children[i].classList.add("sel"));
   marcarActiva(S.activa, true);
+  pintarMapa();
 }
 function filaVoz(i) {
   const li = $("lineas").children[i];
@@ -151,6 +222,7 @@ function asignar(indices, voz) {
   if (!cambia.length) return;
   antesDeCambiar();
   cambia.forEach((i) => { S.modelo.lineas[i].voz = voz; filaVoz(i); });
+  pintarMapa();
 }
 async function corregirTexto(i, input) {
   const l = S.modelo.lineas[i];
@@ -162,6 +234,7 @@ async function corregirTexto(i, input) {
     antesDeCambiar();
     l.notas = d.notas;
     input.value = textoLinea(l);
+    pintarMapa();
   } catch (e) { alert(e.message); input.value = textoLinea(l); }
 }
 function seleccionar(i, rango) {
@@ -182,6 +255,7 @@ function actualizarSeleccion() {
 document.querySelectorAll("#seleccion button").forEach((b) => {
   b.onclick = () => { asignar([...S.sel], +b.dataset.voz); };
 });
+
 
 // ---------- Reproducción y karaoke ----------
 function irA(t) { const v = $("video"); v.currentTime = Math.max(0, t - 0.5); v.play(); }
@@ -218,12 +292,13 @@ function marcarActiva(idx, forzar) {
   const li = ol.children[idx];
   if (li) {
     li.classList.add("activa");
-    const r = li.getBoundingClientRect(), p = $("principal").getBoundingClientRect();
-    if (!$("video").paused && (r.top < p.top + 160 || r.bottom > p.bottom - 20)) li.scrollIntoView({block: "center", behavior: "smooth"});
+    const r = li.getBoundingClientRect();
+    if (!$("video").paused && (r.top < 120 || r.bottom > innerHeight - 20)) li.scrollIntoView({block: "center", behavior: "smooth"});
   }
 }
 function actualizar() {
-  if (!S.modelo) return;
+  if (!S.modelo || $("vista-editor").hidden) return;
+  moverCabeza();
   const v = $("video"), t = v.currentTime;
   const idx = indiceActivo(t);
   marcarActiva(idx);
@@ -237,40 +312,73 @@ requestAnimationFrame(bucle);
 $("velocidad").onchange = () => { $("video").playbackRate = parseFloat($("velocidad").value); };
 $("video").onratechange = () => { $("velocidad").value = String($("video").playbackRate); };
 
-// ---------- Controles ----------
-$("esduo").onchange = () => {
-  const duo = $("esduo").checked;
-  if (!duo && S.modelo.lineas.some((l) => l.voz !== 1) && !confirm("Quitar el modo dúo dejará todas las frases con una sola voz. ¿Seguir?")) { $("esduo").checked = true; return; }
-  antesDeCambiar();
-  if (!duo) { S.modelo.lineas.forEach((l) => { l.voz = 1; }); S.modelo.cantantes = null; }
-  else S.modelo.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"];
-  ajustarDuo(); pintarLineas();
-};
-["cant1", "cant2"].forEach((id) => { $(id).onchange = () => { antesDeCambiar(); S.modelo.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"]; }; });
-$("guardar").onclick = guardar;
-$("deshacer").onclick = deshacer;
-window.addEventListener("beforeunload", (e) => { if (S.sucio) { e.preventDefault(); e.returnValue = ""; } });
 
-document.addEventListener("keydown", (e) => {
-  const ctrl = e.ctrlKey || e.metaKey;
-  if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardar(); return; }
-  const campo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox";
-  if (campo || !S.modelo || $("vista-editor").hidden) return;
-  const v = $("video");
-  if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); deshacer(); return; }
-  if (e.key === " ") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-  else if (e.key === "ArrowLeft") { e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - 2); }
-  else if (e.key === "ArrowRight") { e.preventDefault(); v.currentTime += 2; }
-  else if (["1", "2", "3"].includes(e.key) && $("esduo").checked) {
-    e.preventDefault();
-    const voz = +e.key;
-    if ($("envivo").checked) {
-      const idx = S.activa >= 0 ? S.activa : siguienteDe(v.currentTime);
-      if (idx >= 0) asignar([idx], voz);
-    } else if (S.sel.size) asignar([...S.sel], voz);
+// ---------- Mapa de la canción ----------
+const NS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function duracionMapa() {
+  const ls = S.modelo.lineas;
+  const fin = ls.length ? Math.max(...ls.map(t1)) : 0;
+  const v = $("video").duration;
+  return Math.max(isFinite(v) ? v : 0, fin + 5, 30);
+}
+function huecos() {
+  const ls = [...S.modelo.lineas].sort((a, b) => t0(a) - t0(b));
+  const out = [];
+  let fin = null;
+  for (const l of ls) {
+    if (fin !== null && t0(l) - fin > 8) out.push([fin, t0(l)]);
+    fin = Math.max(fin === null ? 0 : fin, t1(l));
   }
+  return out;
+}
+function pintarMapa() {
+  const m = $("mapa");
+  m.replaceChildren();
+  if (!S.modelo) return;
+  const dur = duracionMapa(), X = (t) => (t / dur * 1000).toFixed(2);
+  const duo = $("esduo").checked;
+  const defs = sv("defs", {});
+  const pat = sv("pattern", {id: "rayas", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"});
+  pat.append(sv("rect", {width: 8, height: 8, fill: "rgba(255,82,82,.18)"}), sv("rect", {width: 3, height: 8, fill: "#ff5252"}));
+  defs.append(pat); m.append(defs);
+  const ls = S.modelo.lineas;
+  if (ls.length) {
+    const a = Math.min(...ls.map(t0)), b = Math.max(...ls.map(t1));
+    if (a > 3) m.append(sv("rect", {x: 0, y: 4, width: X(a), height: 38, fill: "rgba(255,255,255,.07)"}));
+    if (dur - b > 3) m.append(sv("rect", {x: X(b), y: 4, width: X(dur - b), height: 38, fill: "rgba(255,255,255,.07)"}));
+  }
+  for (const [a, b] of huecos()) {
+    const r = sv("rect", {x: X(a), y: 3, width: Math.max(4, X(b) - X(a)), height: 40, fill: "url(#rayas)", stroke: "#ff5252", "stroke-width": 1.2, rx: 3});
+    r.style.cursor = "pointer";
+    r.append(sv("title", {})); r.lastChild.textContent = "Hueco sin letra de " + reloj(a) + " a " + reloj(b) + " — clic para reconocer ese tramo";
+    r.addEventListener("click", (e) => { e.stopPropagation(); marcarTramo(a + 0.3, b - 0.3); });
+    m.append(r);
+  }
+  const col = {1: "#00e5ff", 2: "#ff4081", 3: "#ffd600"};
+  for (const l of ls) {
+    const x = +X(t0(l)), w = Math.max(2, X(t1(l)) - x);
+    const [y, h] = !duo ? [8, 30] : l.voz === 1 ? [6, 16] : l.voz === 2 ? [24, 16] : [6, 34];
+    m.append(sv("rect", {x, y, width: w, height: h, fill: col[l.voz] || col[1], rx: 2, opacity: .9}));
+  }
+  m.append(sv("line", {id: "cabeza", x1: 0, x2: 0, y1: 0, y2: 46, stroke: "#fff", "stroke-width": 2.5}));
+}
+function moverCabeza() {
+  const c = document.getElementById("cabeza");
+  if (!c) return;
+  const x = ($("video").currentTime / duracionMapa() * 1000).toFixed(1);
+  c.setAttribute("x1", x); c.setAttribute("x2", x);
+}
+$("mapa").addEventListener("click", (e) => {
+  const r = $("mapa").getBoundingClientRect();
+  $("video").currentTime = (e.clientX - r.left) / r.width * duracionMapa();
 });
-
+function marcarTramo(a, b) {
+  $("t-ini-v").value = Math.max(0, a).toFixed(1); $("t-fin-v").value = b.toFixed(1);
+  const d = $("tramo"); d.open = true; d.scrollIntoView({behavior: "smooth", block: "center"});
+  $("t-estado").textContent = "Tramo marcado: " + reloj(a) + " – " + reloj(b) + ". Pulsa «Reconocer».";
+}
+$("video").addEventListener("loadedmetadata", () => { if (S.modelo) pintarMapa(); });
 
 // ---------- Reconocer de nuevo un tramo ----------
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
@@ -319,16 +427,46 @@ $("t-aplicar").onclick = () => {
   $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + ". Revisa el texto y guarda (Ctrl+Z deshace).";
 };
 
-// ---------- Vistas y acceso ----------
-function vista(nombre) {
-  document.querySelectorAll(".vista").forEach((v) => { v.hidden = v.id !== "vista-" + nombre; });
-  document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === nombre));
-  if (nombre === "descargas") { pintarTrabajos(); }
-  if (nombre === "ajustes") cargarAjustes();
-  if (nombre !== "editor") $("video").pause();
-}
-document.querySelectorAll("#barra-sup nav button").forEach((b) => { b.onclick = () => vista(b.dataset.vista); });
 
+// ---------- Controles ----------
+$("esduo").onchange = () => {
+  const duo = $("esduo").checked;
+  if (!duo && S.modelo.lineas.some((l) => l.voz !== 1) && !confirm("Quitar el modo dúo dejará todas las frases con una sola voz. ¿Seguir?")) { $("esduo").checked = true; return; }
+  antesDeCambiar();
+  if (!duo) { S.modelo.lineas.forEach((l) => { l.voz = 1; }); S.modelo.cantantes = null; }
+  else S.modelo.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"];
+  ajustarDuo(); pintarLineas();
+};
+["cant1", "cant2"].forEach((id) => { $(id).onchange = () => { antesDeCambiar(); S.modelo.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"]; }; });
+$("velocidad").onchange = () => { $("video").playbackRate = parseFloat($("velocidad").value); };
+$("video").onratechange = () => { $("velocidad").value = String($("video").playbackRate); };
+$("guardar").onclick = guardar;
+$("deshacer").onclick = deshacer;
+window.addEventListener("beforeunload", (e) => { if (S.sucio) { e.preventDefault(); e.returnValue = ""; } });
+requestAnimationFrame(bucle);
+
+document.addEventListener("keydown", (e) => {
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (S.vista !== "editor") return;
+  if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardar(); return; }
+  const campo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox";
+  if (campo || !S.modelo) return;
+  const v = $("video");
+  if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); deshacer(); return; }
+  if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - 2); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); v.currentTime += 2; }
+  else if (["1", "2", "3"].includes(e.key) && $("esduo").checked) {
+    e.preventDefault();
+    const voz = +e.key;
+    if ($("envivo").checked) {
+      const idx = S.activa >= 0 ? S.activa : siguienteDe(v.currentTime);
+      if (idx >= 0) asignar([idx], voz);
+    } else if (S.sel.size) asignar([...S.sel], voz);
+  }
+});
+
+// ---------- Acceso ----------
 const AUTH = {modo: "acceso", token2fa: null};
 function modoAuth(modo, msg) {
   AUTH.modo = modo;
@@ -337,7 +475,7 @@ function modoAuth(modo, msg) {
   $("auth-clave-b").hidden = ["olvide", "reenviar", "verificar", "2fa"].includes(modo);
   $("auth-codigo-b").hidden = modo !== "2fa";
   $("auth-clave").autocomplete = modo === "registro" || modo === "restablecer" ? "new-password" : "current-password";
-  $("auth-clave").previousSibling.textContent = modo === "restablecer" ? "Nueva contraseña " : "Contraseña ";
+  $("auth-clave-t").textContent = modo === "restablecer" ? "🔑 Nueva contraseña" : "🔑 Contraseña";
   $("auth-enviar").textContent = {acceso: "Entrar", registro: "Crear cuenta", olvide: "Enviar enlace", reenviar: "Reenviar", restablecer: "Cambiar contraseña", "2fa": "Verificar", verificar: "Continuar"}[modo];
   $("auth-enviar").hidden = modo === "verificar";
 }
@@ -373,34 +511,43 @@ $("auth-form").onsubmit = async (e) => {
   } catch (err) { $("auth-msg").textContent = err.message; }
 };
 $("salir").onclick = async () => { await api("/api/auth/salir", {}).catch(() => {}); location.reload(); };
-
 async function entrar() {
   S.yo = await api("/api/yo");
   $("auth").hidden = true; $("app").hidden = false;
-  $("quien").textContent = S.yo.correo;
-  vista("editor");
-  cargarLista().catch((e) => { $("vacio").textContent = "No puedo leer las canciones: " + e.message; });
+  $("quien").textContent = "👤 " + S.yo.correo;
+  vista("canciones");
   sondearTrabajos();
 }
 
 // ---------- Descargas y trabajos ----------
+document.querySelectorAll("#d-modo button").forEach((b) => { b.onclick = () => document.querySelectorAll("#d-modo button").forEach((x) => x.classList.toggle("sel", x === b)); });
 $("d-ir").onclick = async () => {
   try {
-    await api("/api/trabajos/descargar", {url: $("d-url").value, modo: $("d-modo").value});
-    $("d-url").value = ""; $("d-msg").textContent = "En cola. Puedes seguir usando el editor.";
+    await api("/api/trabajos/descargar", {url: $("d-url").value, modo: document.querySelector("#d-modo .sel").dataset.m});
+    $("d-url").value = ""; $("d-msg").textContent = "✅ En cola. Puedes seguir usando el editor.";
     pintarTrabajos();
-  } catch (e) { $("d-msg").textContent = e.message; }
+  } catch (e) { $("d-msg").textContent = "⚠️ " + e.message; }
 };
+const ICONOS = {descarga: "⬇️", procesar: "⚙️", tramo: "🔍", instalar: "🧰"};
 async function pintarTrabajos() {
   const ts = await api("/api/trabajos");
   const activos = ts.filter((t) => t.estado === "en cola" || t.estado === "en curso").length;
   $("n-trabajos").hidden = !activos; $("n-trabajos").textContent = activos;
-  const tb = document.querySelector("#trabajos tbody");
-  tb.replaceChildren();
+  if (S.vista !== "descargas") return;
+  const cont = $("trabajos");
+  cont.replaceChildren();
+  if (!ts.length) cont.append(el("p", {className: "estado", textContent: "Aún no hay trabajos."}));
   for (const t of ts) {
-    const b = t.estado === "en cola" || t.estado === "en curso" ? el("button", {textContent: "Cancelar"}) : null;
-    if (b) b.onclick = async () => { await api("/api/trabajos/cancelar", {id: t.id}); pintarTrabajos(); };
-    tb.append(el("tr", {className: "e-" + t.estado.replace(" ", "")}, el("td", {textContent: t.titulo}), el("td", {textContent: t.estado}), el("td", {textContent: t.progreso || ""}), el("td", {}, b || "")));
+    const clase = t.estado.replace(" ", "");
+    const info = el("div", {}, el("div", {className: "tt", textContent: t.titulo}), el("div", {className: "pg", textContent: t.progreso || ""}));
+    if (t.estado === "en curso") info.append(el("div", {className: "barra-prog"}));
+    const der = el("div", {}, el("span", {className: "chip " + clase, textContent: t.estado}));
+    if (t.estado === "en cola" || t.estado === "en curso") {
+      const b = el("button", {textContent: "✖", title: "Cancelar"});
+      b.onclick = async () => { await api("/api/trabajos/cancelar", {id: t.id}); pintarTrabajos(); };
+      der.append(" ", b);
+    }
+    cont.append(el("div", {className: "trabajo " + clase}, el("div", {className: "ic", textContent: ICONOS[t.tipo] || "📦"}), info, der));
   }
 }
 async function sondearTrabajos() {
@@ -408,38 +555,69 @@ async function sondearTrabajos() {
   setTimeout(sondearTrabajos, 4000);
 }
 
+// ---------- Selector de carpetas ----------
+function elegirCarpeta(inicial, titulo) {
+  return new Promise((resolver) => {
+    const modal = $("modal");
+    let actual = null;
+    const cerrar = (v) => { modal.hidden = true; resolver(v); };
+    async function ir(ruta) {
+      try {
+        const d = await api("/api/explorar?ruta=" + encodeURIComponent(ruta || ""));
+        actual = d;
+        $("m-ruta").textContent = "📍 " + d.ruta;
+        const ul = $("m-lista");
+        ul.replaceChildren();
+        if (d.padre) { const li = el("li", {textContent: "⬆️ Subir", tabIndex: 0}); li.onclick = () => ir(d.padre); ul.append(li); }
+        for (const n of d.carpetas) { const li = el("li", {tabIndex: 0}, "📁 " + n); li.onclick = () => ir(d.ruta + "/" + n); ul.append(li); }
+        if (!d.carpetas.length) ul.append(el("li", {textContent: "(sin subcarpetas)", style: "cursor:default;opacity:.6"}));
+        $("m-elegir").disabled = !d.escribible;
+        $("m-elegir").title = d.escribible ? "" : "No se puede escribir en esta carpeta";
+      } catch (e) { alert(e.message); }
+    }
+    $("m-titulo").textContent = titulo || "📂 Elegir carpeta";
+    $("m-cerrar").onclick = () => cerrar(null);
+    $("m-elegir").onclick = () => cerrar(actual.ruta);
+    $("m-nueva").onclick = async () => {
+      const n = prompt("Nombre de la carpeta nueva:");
+      if (!n) return;
+      try { actual = await api("/api/explorar/crear", {ruta: actual.ruta, nombre: n}); ir(actual.ruta); } catch (e) { alert(e.message); }
+    };
+    modal.hidden = false;
+    ir(inicial);
+  });
+}
+
 // ---------- Ajustes ----------
 async function cargarAjustes() {
   const d = await api("/api/ajustes");
-  const a = d.ajustes;
-  $("a-descargas").value = a.descargas; $("a-canciones").value = a.canciones;
+  const a = S.ajustes = d.ajustes;
+  $("a-descargas").value = a.descargas; $("a-canciones").value = a.canciones; $("a-biblioteca").textContent = d.biblioteca;
   $("a-procesar").checked = a.procesar; $("a-idioma").value = a.idioma; $("a-modelo").value = a.modelo; $("a-quitar").checked = a.quitar_de_lista;
   const h = d.herramientas;
-  $("h-estado").textContent = h.listo ? "instaladas ✓" + (h.externo ? " (entorno externo)" : "") : "no instaladas";
+  $("h-estado").textContent = h.listo ? "✅ instaladas" + (h.externo ? " (entorno externo)" : "") : "⬜ sin instalar";
   $("h-instalar").hidden = h.listo;
-  $("h-nota").textContent = h.listo ? "" : "La instalación descarga varios GB y puede tardar bastante (20–60 min). Sigue el progreso en Descargas → Trabajos.";
   const y = d.youtube;
-  $("y-estado").textContent = !y.credenciales ? "sin credenciales" : (y.autorizado ? "autorizado ✓" : "credenciales cargadas, falta autorizar");
-  $("c-correo").textContent = S.yo.correo;
-  $("c-2fa-estado").textContent = S.yo.totp ? "Activada ✓" : "Desactivada";
+  $("y-estado").textContent = !y.credenciales ? "⬜ sin credenciales" : (y.autorizado ? "✅ autorizado" : "🟡 falta autorizar");
+  $("c-correo").textContent = "👤 " + S.yo.correo;
+  $("c-2fa-estado").textContent = S.yo.totp ? "🛡️ Activada" : "Desactivada";
   $("c-2fa-activar").hidden = S.yo.totp; $("c-2fa-quitar").hidden = !S.yo.totp;
-  $("c-2fa-codigo").hidden = S.yo.totp && false;
   $("admin").hidden = !d.admin;
   if (d.admin) { $("ad-registro").checked = d.admin.registro_abierto; $("ad-usuarios").textContent = d.admin.usuarios.join(", "); }
 }
+$("a-canciones-b").onclick = async () => { const r = await elegirCarpeta($("a-canciones").value, "🎵 Carpeta de canciones"); if (r) $("a-canciones").value = r; };
+$("a-descargas-b").onclick = async () => { const r = await elegirCarpeta($("a-descargas").value, "⬇️ Carpeta de descargas"); if (r) $("a-descargas").value = r; };
 $("a-guardar").onclick = async () => {
   try {
     await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked,
       idioma: $("a-idioma").value, modelo: $("a-modelo").value, quitar_de_lista: $("a-quitar").checked});
-    $("a-msg").textContent = "Guardado ✓"; cargarLista();
-  } catch (e) { $("a-msg").textContent = e.message; }
+    $("a-msg").textContent = "✅ Guardado";
+  } catch (e) { $("a-msg").textContent = "⚠️ " + e.message; }
 };
 $("h-instalar").onclick = async () => {
-  try { await api("/api/herramientas/instalar", {}); $("h-nota").textContent = "Instalación en cola: mira Descargas → Trabajos."; } catch (e) { $("h-nota").textContent = e.message; }
+  try { await api("/api/herramientas/instalar", {}); vista("descargas"); } catch (e) { alert(e.message); }
 };
-async function accionYT(ruta, datos) {
-  try { const r = await api(ruta, datos); return r; } catch (e) { alert(e.message); return null; }
-}
+async function accionYT(ruta, datos) { try { return await api(ruta, datos); } catch (e) { alert(e.message); return null; } }
 $("y-subir").onclick = async () => {
   const f = $("y-fichero").files[0];
   if (!f) { alert("Elige primero el fichero JSON."); return; }
@@ -449,24 +627,24 @@ $("y-enlace").onclick = async () => {
   const r = await accionYT("/api/youtube/enlace", {});
   if (!r) return;
   const caja = $("y-enlace-v");
-  caja.hidden = false; caja.replaceChildren(el("a", {href: r.enlace, target: "_blank", rel: "noopener", textContent: "Abrir la autorización de Google"}));
+  caja.hidden = false; caja.replaceChildren(el("a", {href: r.enlace, target: "_blank", rel: "noopener", textContent: "🔗 Abrir la autorización de Google"}));
 };
 $("y-canjear").onclick = async () => { if (await accionYT("/api/youtube/canjear", {entrada: $("y-pegar").value})) { $("y-pegar").value = ""; cargarAjustes(); } };
 $("y-quitar").onclick = async () => { if (confirm("¿Quitar las credenciales y la autorización de YouTube de este servidor?") && await accionYT("/api/youtube/quitar", {})) cargarAjustes(); };
 $("c-cambiar").onclick = async () => {
-  try { await api("/api/auth/cambiar", {actual: $("c-actual").value, nueva: $("c-nueva").value}); $("c-msg").textContent = "Contraseña cambiada ✓"; $("c-actual").value = $("c-nueva").value = ""; } catch (e) { $("c-msg").textContent = e.message; }
+  try { await api("/api/auth/cambiar", {actual: $("c-actual").value, nueva: $("c-nueva").value}); $("c-msg").textContent = "✅ Contraseña cambiada"; $("c-actual").value = $("c-nueva").value = ""; } catch (e) { $("c-msg").textContent = "⚠️ " + e.message; }
 };
 $("c-2fa-activar").onclick = async () => {
   try {
     const r = await api("/api/2fa/preparar", {});
     $("c-qr").innerHTML = r.qr_svg; $("c-secreto").textContent = r.secreto; $("c-2fa-pasos").hidden = false; $("c-2fa-ok").hidden = false; $("c-2fa-activar").hidden = true;
-  } catch (e) { $("c-msg").textContent = e.message; }
+  } catch (e) { $("c-msg").textContent = "⚠️ " + e.message; }
 };
 $("c-2fa-ok").onclick = async () => {
-  try { await api("/api/2fa/confirmar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = true; $("c-2fa-pasos").hidden = true; $("c-2fa-ok").hidden = true; $("c-msg").textContent = "Verificación en dos pasos activada ✓"; cargarAjustes(); } catch (e) { $("c-msg").textContent = e.message; }
+  try { await api("/api/2fa/confirmar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = true; $("c-2fa-pasos").hidden = true; $("c-2fa-ok").hidden = true; $("c-msg").textContent = "✅ Verificación en dos pasos activada"; cargarAjustes(); } catch (e) { $("c-msg").textContent = "⚠️ " + e.message; }
 };
 $("c-2fa-quitar").onclick = async () => {
-  try { await api("/api/2fa/quitar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = false; $("c-msg").textContent = "Desactivada"; cargarAjustes(); } catch (e) { $("c-msg").textContent = e.message; }
+  try { await api("/api/2fa/quitar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = false; $("c-msg").textContent = "Desactivada"; cargarAjustes(); } catch (e) { $("c-msg").textContent = "⚠️ " + e.message; }
 };
 $("ad-registro").onchange = async () => { try { await api("/api/admin/registro", {abierto: $("ad-registro").checked}); } catch (e) { alert(e.message); } };
 
@@ -477,7 +655,7 @@ $("ad-registro").onchange = async () => { try { await api("/api/admin/registro",
   if (p.get("action") === "verify") {
     modoAuth("verificar", "Verificando tu cuenta…");
     $("auth").hidden = false;
-    try { await api("/api/auth/verificar", {token: p.get("token")}); history.replaceState(null, "", location.pathname); modoAuth("acceso", "Cuenta verificada ✓. Ya puedes entrar."); } catch (e) { modoAuth("acceso", e.message); }
+    try { await api("/api/auth/verificar", {token: p.get("token")}); history.replaceState(null, "", location.pathname); modoAuth("acceso", "✅ Cuenta verificada. Ya puedes entrar."); } catch (e) { modoAuth("acceso", e.message); }
     return;
   }
   if (p.get("action") === "reset") { AUTH.token = p.get("token"); $("auth").hidden = false; modoAuth("restablecer", "Escribe tu nueva contraseña."); return; }

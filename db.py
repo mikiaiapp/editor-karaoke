@@ -55,8 +55,8 @@ def global_set(clave, valor):
 
 
 AJUSTES_DEFECTO = {
-    "descargas": "/descargas",       # carpeta donde se guardan los vídeos bajados de YouTube
-    "canciones": "/karaoke",         # carpeta de canciones UltraStar (destino del procesado y lista del editor)
+    "descargas": "",                 # carpeta donde se guardan los vídeos bajados de YouTube (se elige en Ajustes)
+    "canciones": "",                 # carpeta de canciones UltraStar (destino del procesado y lista del editor; se elige en Ajustes)
     "procesar": False,               # convertir en este equipo los vídeos bajados en canciones UltraStar
     "idioma": "es",                  # idioma de las letras (es, en, fr… o auto)
     "modelo": "",                    # modelo de Whisper (vacío: elegido según haya GPU o no)

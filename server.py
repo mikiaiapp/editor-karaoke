@@ -22,16 +22,19 @@ DATOS = os.environ.get("DATA_DIR", "/data")
 PUERTO = int(os.environ.get("PORT", "8097"))
 ESTATICOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 IGNORAR = {"Nuevas", "@eaDir", "#recycle"}
+BIBLIOTECA = os.path.realpath(os.environ.get("BIBLIOTECA_DIR", "/biblioteca"))     # única carpeta montada: de aquí se eligen las demás en Ajustes
+_cache_lista = {}
 
 
 # ---------- Canciones (la carpeta es la de cada usuario) ----------
 def raiz(uid):
-    return os.path.realpath(db.ajustes_get(uid)["canciones"])
+    c = db.ajustes_get(uid)["canciones"]
+    return os.path.realpath(c) if c else ""
 
 
 def carpeta_segura(uid, nombre):
     r = raiz(uid)
-    if not nombre or "/" in nombre or "\\" in nombre or nombre in IGNORAR or nombre.startswith("."):
+    if not r or not nombre or "/" in nombre or "\\" in nombre or nombre in IGNORAR or nombre.startswith("."):
         return None
     ruta = os.path.realpath(os.path.join(r, nombre))
     return ruta if os.path.dirname(ruta) == r and os.path.isdir(ruta) else None
@@ -44,18 +47,31 @@ def fichero_txt(carpeta):
 
 def listar(uid):
     r = raiz(uid)
-    if not os.path.isdir(r):
+    if not r or not os.path.isdir(r):
         return []
     res = []
     for n in sorted(os.listdir(r), key=str.lower):
         c = carpeta_segura(uid, n)
         txt = c and fichero_txt(c)
-        if txt:
+        if not txt:
+            continue
+        mt = int(os.path.getmtime(txt))
+        clave = (txt, mt)
+        if clave not in _cache_lista:
             try:
-                dueto = b"\nP2" in open(txt, "rb").read().replace(b"\r", b"")
+                crudo = open(txt, "rb").read().replace(b"\r", b"")
             except OSError:
-                dueto = False
-            res.append({"nombre": n, "duo": dueto, "mtime": int(os.path.getmtime(txt))})
+                crudo = b""
+            cab = {}
+            for linea in crudo.decode("utf-8", "replace").split("\n"):
+                if not linea.startswith("#"):
+                    break
+                k, _, v = linea[1:].partition(":")
+                cab[k.strip().upper()] = v.strip()
+            cover = cab.get("COVER")
+            _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
+                                   "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
+        res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
     return res
 
 
@@ -93,9 +109,28 @@ def guardar(uid, nombre, modelo):
     return {"ok": True}
 
 
+def dentro_de_biblioteca(ruta):
+    r = os.path.realpath(ruta)
+    return r == BIBLIOTECA or r.startswith(BIBLIOTECA + os.sep)
+
+
+def explorar(ruta):
+    """Subcarpetas de una carpeta de la biblioteca (para el selector de carpetas de Ajustes)."""
+    ruta = os.path.realpath(ruta or BIBLIOTECA)
+    if not dentro_de_biblioteca(ruta) or not os.path.isdir(ruta):
+        ruta = BIBLIOTECA
+    try:
+        nombres = sorted((n for n in os.listdir(ruta) if os.path.isdir(os.path.join(ruta, n)) and not n.startswith((".", "@", "#"))), key=str.lower)
+    except OSError:
+        nombres = []
+    padre = os.path.dirname(ruta) if ruta != BIBLIOTECA else None
+    return {"ruta": ruta, "raiz": BIBLIOTECA, "padre": padre, "carpetas": nombres, "escribible": os.access(ruta, os.W_OK),
+            "canciones": sum(1 for n in nombres if any(f.lower().endswith(".txt") for f in os.listdir(os.path.join(ruta, n))) ) if len(nombres) < 400 else None}
+
+
 def validar_carpeta(ruta):
-    if not ruta or not os.path.isabs(ruta):
-        raise ValueError("La ruta debe ser absoluta (la del contenedor, p. ej. /karaoke).")
+    if not ruta or not os.path.isabs(ruta) or not dentro_de_biblioteca(ruta):
+        raise ValueError("Elige una carpeta dentro de la biblioteca (%s)." % BIBLIOTECA)
     os.makedirs(ruta, exist_ok=True)
     prueba = os.path.join(ruta, ".escritura_ek")
     try:
@@ -208,13 +243,15 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json({"id": uid, "correo": us["correo"], "admin": bool(us["admin"]), "totp": bool(us["totp_activo"])})
         if ruta == "/api/ajustes":
             a = db.ajustes_get(uid)
-            r = {"ajustes": a, "youtube": youtube.estado(DATOS, uid), "herramientas": herramientas.estado()}
+            r = {"ajustes": a, "biblioteca": BIBLIOTECA, "youtube": youtube.estado(DATOS, uid), "herramientas": herramientas.estado()}
             if us["admin"]:
                 r["admin"] = {"registro_abierto": auth.registro_abierto(),
                               "usuarios": [x["correo"] for x in db.q("SELECT correo FROM usuarios ORDER BY id")]}
             return self._json(r)
         if ruta == "/api/canciones":
             return self._json(listar(uid))
+        if ruta == "/api/explorar":
+            return self._json(explorar(q.get("ruta", [""])[0]))
         if ruta == "/api/cancion":
             d = cancion(uid, q.get("c", [""])[0])
             return self._json(d) if d else self._json({"error": "no encontrada"}, 404)
@@ -290,7 +327,7 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/ajustes":
             nuevo = {}
             for k in ("descargas", "canciones"):
-                if k in d:
+                if k in d and str(d[k]).strip():
                     nuevo[k] = validar_carpeta(str(d[k]).strip())
             for k in ("procesar", "quitar_de_lista"):
                 if k in d:
@@ -301,6 +338,13 @@ class Manejador(BaseHTTPRequestHandler):
             if nuevo.get("modelo") not in (None, "", "tiny", "base", "small", "medium", "large-v3"):
                 raise ValueError("Modelo no válido")
             return self._json({"ajustes": db.ajustes_set(uid, nuevo)})
+        if ruta == "/api/explorar/crear":
+            padre = os.path.realpath(d.get("ruta", ""))
+            nombre = re.sub(r'[\\/:*?"<>|]+', "_", str(d.get("nombre", "")).strip()).strip(" .")
+            if not nombre or not dentro_de_biblioteca(padre):
+                raise ValueError("Nombre de carpeta no válido.")
+            os.makedirs(os.path.join(padre, nombre), exist_ok=True)
+            return self._json(explorar(os.path.join(padre, nombre)))
         if ruta == "/api/admin/registro":
             if not us["admin"]:
                 return self._json({"error": "Solo el administrador"}, 403)

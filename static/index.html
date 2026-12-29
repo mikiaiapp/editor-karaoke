@@ -3,156 +3,205 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2a0a52">
 <title>Editor Karaoke</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎤%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <!-- ===== Acceso ===== -->
 <div id="auth" hidden>
   <form id="auth-form" class="tarjeta">
-    <h1>🎤 Editor Karaoke</h1>
+    <div class="logo grande">🎤 <span>Editor</span> <b>Karaoke</b></div>
     <p id="auth-msg" class="msg"></p>
-    <div id="auth-correo-b"><label>Correo <input id="auth-correo" type="email" autocomplete="username" required></label></div>
-    <div id="auth-clave-b"><label>Contraseña <input id="auth-clave" type="password" autocomplete="current-password"></label></div>
-    <div id="auth-codigo-b" hidden><label>Código de la app autenticadora (6 dígitos) <input id="auth-codigo" inputmode="numeric" autocomplete="one-time-code"></label></div>
-    <button id="auth-enviar" class="principal" type="submit">Entrar</button>
-    <p class="enlaces"><a href="#" id="auth-modo-registro">Crear cuenta</a> · <a href="#" id="auth-modo-olvide">He olvidado la contraseña</a> · <a href="#" id="auth-modo-reenviar">Reenviar verificación</a></p>
+    <label id="auth-correo-b">📧 Correo <input id="auth-correo" type="email" autocomplete="username" required></label>
+    <label id="auth-clave-b"><span id="auth-clave-t">🔑 Contraseña</span> <input id="auth-clave" type="password" autocomplete="current-password"></label>
+    <label id="auth-codigo-b" hidden>🔢 Código de tu app autenticadora <input id="auth-codigo" inputmode="numeric" autocomplete="one-time-code"></label>
+    <button id="auth-enviar" class="gran" type="submit">Entrar</button>
+    <p class="enlaces"><a href="#" id="auth-modo-registro">Crear cuenta</a> · <a href="#" id="auth-modo-olvide">Olvidé la contraseña</a> · <a href="#" id="auth-modo-reenviar">Reenviar verificación</a></p>
   </form>
 </div>
 
 <!-- ===== Aplicación ===== -->
 <div id="app" hidden>
   <header id="barra-sup">
-    <strong>🎤 Editor Karaoke</strong>
+    <div class="logo">🎤 <span>Editor</span> <b>Karaoke</b></div>
     <nav>
-      <button data-vista="editor" class="activa">Editor</button>
-      <button data-vista="descargas">Descargas <span id="n-trabajos" class="insignia" hidden></span></button>
-      <button data-vista="ajustes">Ajustes</button>
+      <button data-vista="canciones" class="activa">🎵 <span>Canciones</span></button>
+      <button data-vista="descargas">⬇️ <span>Descargas</span> <i id="n-trabajos" class="insignia" hidden></i></button>
+      <button data-vista="ajustes">⚙️ <span>Ajustes</span></button>
     </nav>
     <span class="espacio"></span>
-    <span id="quien"></span>
-    <button id="salir">Salir</button>
+    <button id="azar" title="Una canción al azar">🎲</button>
+    <span id="quien" title="Tu cuenta"></span>
+    <button id="salir" title="Cerrar sesión">⏻</button>
   </header>
 
+  <!-- Canciones -->
+  <div id="vista-canciones" class="vista pagina">
+    <div id="bienvenida" class="tarjeta-ancha" hidden>
+      <div class="icono-grande">📁</div>
+      <h2>Elige tus carpetas</h2>
+      <p>Para empezar, indica dónde están tus canciones y dónde se guardarán los vídeos que descargues.</p>
+      <button class="gran" data-ir="ajustes">⚙️ Ir a Ajustes</button>
+    </div>
+    <div id="panel-canciones">
+      <div class="buscador"><span>🔍</span><input id="buscar" type="search" placeholder="Artista o título" autocomplete="off"></div>
+      <div class="chips" id="filtros">
+        <button data-f="todas" class="sel">🎵 Todas</button><button data-f="duo">👥 Dúos</button><button data-f="nuevas">🆕 Novedades</button>
+      </div>
+      <div id="abc"></div>
+      <div id="estadisticas"></div>
+      <div id="estado-lista" class="estado"></div>
+      <div id="rejilla"></div>
+    </div>
+  </div>
+
   <!-- Editor -->
-  <div id="vista-editor" class="vista">
-    <aside id="lateral">
-      <input id="buscar" type="search" placeholder="Buscar canción…" autocomplete="off">
-      <ul id="canciones"></ul>
-    </aside>
-    <main id="principal">
-      <div id="vacio">Elige una canción de la lista. Si está vacía, revisa en Ajustes la carpeta de canciones.</div>
-      <section id="editor" hidden>
-        <div id="aviso" hidden></div>
-        <div id="cabecera"><strong id="titulo"></strong><span id="estado"></span></div>
-        <div id="reproductor">
-          <video id="video" controls playsinline preload="metadata"></video>
-          <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
-        </div>
-        <div id="barra">
-          <label>Velocidad <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
-          <label class="check"><input type="checkbox" id="esduo"> Es un dúo</label>
-          <span id="cantantes" hidden>
-            <label><i class="p1"></i><input id="cant1" placeholder="Voz 1"></label>
-            <label><i class="p2"></i><input id="cant2" placeholder="Voz 2"></label>
-          </span>
-          <label class="check" id="envivo-etq" hidden><input type="checkbox" id="envivo"> Marcado en vivo (teclas 1 · 2 · 3)</label>
-          <span class="espacio"></span>
-          <button id="deshacer" title="Ctrl+Z">↶ Deshacer</button>
-          <button id="guardar" class="principal" title="Ctrl+S">💾 Guardar</button>
-        </div>
-        <details id="tramo" class="caja">
-          <summary>🔍 Reconocer de nuevo un tramo (letra que no se detectó)</summary>
-          <p class="nota">Marca el tramo con el vídeo (o escribe los segundos) y pulsa «Reconocer». Se separa la voz, se transcribe con más cuidado y se propone la letra nueva; las frases de ese tramo se sustituirán solo si pulsas «Aplicar» (y se puede deshacer). Sin tarjeta gráfica tarda unos minutos.</p>
-          <div class="fila">
-            <button id="t-ini" type="button">📍 Inicio aquí</button><input id="t-ini-v" type="number" step="0.1" min="0" placeholder="inicio (s)">
-            <button id="t-fin" type="button">📍 Fin aquí</button><input id="t-fin-v" type="number" step="0.1" min="0" placeholder="fin (s)">
-            <label>Modelo <select id="t-modelo"><option value="">El de Ajustes</option><option value="medium">Medio (rápido)</option><option value="large-v3">Grande (más preciso, muy lento sin GPU)</option></select></label>
-            <button id="t-ir" class="principal" type="button">Reconocer</button>
-          </div>
-          <div id="t-estado" class="nota"></div>
-          <div id="t-resultado" hidden>
-            <div class="nota"><strong id="t-resumen"></strong></div>
-            <ol id="t-frases" class="previa"></ol>
-            <button id="t-aplicar" class="principal" type="button">Aplicar y sustituir las frases del tramo</button>
-          </div>
-        </details>
-        <div id="ayuda">Espacio: pausa · ←/→: ±2 s · Clic en el reloj de una frase: ir allí · Teclas 1/2/3: asignar voz a la frase que suena (con «Marcado en vivo») o a las seleccionadas.</div>
-        <div id="seleccion" hidden>
-          <span id="nsel"></span>
-          <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
-        </div>
-        <ol id="lineas"></ol>
-      </section>
-    </main>
+  <div id="vista-editor" class="vista pagina" hidden>
+    <div id="editor-cab">
+      <button id="volver">← Canciones</button>
+      <strong id="titulo"></strong>
+      <span id="estado"></span>
+      <span class="espacio"></span>
+      <button id="deshacer" title="Deshacer (Ctrl+Z)">↶</button>
+      <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
+    </div>
+    <div id="aviso" hidden></div>
+    <div id="reproductor">
+      <video id="video" controls playsinline preload="metadata"></video>
+      <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
+    </div>
+    <div id="mapa-caja">
+      <div class="mapa-tit">🗺️ Mapa de la canción <small>cada barra es una frase; los huecos sin letra salen en rojo (clic para reconocer ese tramo)</small></div>
+      <svg id="mapa" viewBox="0 0 1000 46" preserveAspectRatio="none"></svg>
+      <div class="leyenda"><i class="v1"></i>Voz 1 <i class="v2"></i>Voz 2 <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
+    </div>
+    <div id="barra">
+      <label>⏩ <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select>×</label>
+      <label class="check"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Es un dúo</label>
+      <span id="cantantes" hidden>
+        <label><i class="punto v1"></i><input id="cant1" placeholder="Voz 1"></label>
+        <label><i class="punto v2"></i><input id="cant2" placeholder="Voz 2"></label>
+      </span>
+      <label class="check" id="envivo-etq" hidden><input type="checkbox" id="envivo"><span class="sw"></span> ⌨️ Marcar en vivo (1 · 2 · 3)</label>
+    </div>
+    <details id="tramo" class="caja">
+      <summary>🔍 Reconocer de nuevo un tramo</summary>
+      <div class="fila">
+        <button id="t-ini" type="button">📍 Inicio aquí</button><input id="t-ini-v" type="number" step="0.1" min="0" placeholder="inicio (s)">
+        <button id="t-fin" type="button">🏁 Fin aquí</button><input id="t-fin-v" type="number" step="0.1" min="0" placeholder="fin (s)">
+        <label>🧠 <select id="t-modelo"><option value="">Modelo de Ajustes</option><option value="medium">Medio (rápido)</option><option value="large-v3">Grande (preciso, lento sin GPU)</option></select></label>
+        <button id="t-ir" class="principal" type="button">▶ Reconocer</button>
+      </div>
+      <p class="nota">ℹ️ Marca el tramo en el vídeo (o toca un hueco rojo del mapa). Se propone la letra nueva y solo sustituye las frases de ese tramo si pulsas «Aplicar»; se puede deshacer.</p>
+      <div id="t-estado" class="estado"></div>
+      <div id="t-resultado" hidden>
+        <strong id="t-resumen"></strong>
+        <ol id="t-frases" class="previa"></ol>
+        <button id="t-aplicar" class="principal" type="button">✅ Aplicar y sustituir las frases del tramo</button>
+      </div>
+    </details>
+    <div id="seleccion" hidden>
+      <span id="nsel"></span>
+      <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+    </div>
+    <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda</div>
+    <ol id="lineas"></ol>
   </div>
 
   <!-- Descargas -->
   <div id="vista-descargas" class="vista pagina" hidden>
     <section class="caja">
-      <h2>Descargar de YouTube</h2>
-      <p class="nota">Pega el enlace de un vídeo o de una lista de reproducción. Los vídeos se guardan en la carpeta de descargas (Ajustes) como <code>Artista_Título.mp4</code> en 1080p (o la mayor calidad disponible). Si tienes activado el procesado, después se convierten solos en canciones UltraStar.</p>
-      <p class="nota"><strong>Cuidado:</strong> un enlace copiado de la barra del navegador mientras ves un vídeo dentro de una lista lleva <code>&amp;list=…</code> y descargará la lista entera. Para una sola canción usa el enlace de «Compartir».</p>
-      <div class="fila"><input id="d-url" placeholder="https://www.youtube.com/watch?v=…  o  …/playlist?list=…" style="flex:1;min-width:260px">
-        <label>Formato <select id="d-modo"><option value="video">Vídeo (mp4)</option><option value="audio">Solo audio (mp3)</option></select></label>
-        <button id="d-ir" class="principal">Descargar</button></div>
-      <p id="d-msg" class="nota"></p>
+      <h2>⬇️ Descargar de YouTube</h2>
+      <div class="fila">
+        <input id="d-url" placeholder="🔗 Pega aquí el enlace de un vídeo o de una lista de reproducción" style="flex:1;min-width:240px">
+        <div class="conmuta" id="d-modo"><button data-m="video" class="sel">🎬 Vídeo</button><button data-m="audio">🎧 Audio</button></div>
+        <button id="d-ir" class="principal">Descargar</button>
+      </div>
+      <p id="d-msg" class="estado"></p>
+      <details class="info"><summary>ℹ️ Cómo funciona</summary>
+        <ul>
+          <li>🎬 Los vídeos se guardan en tu carpeta de descargas como <code>Artista_Título.mp4</code>, a 1080p o la mayor calidad disponible.</li>
+          <li>⚙️ Con el procesado activado (Ajustes) se convierten solos en canciones UltraStar.</li>
+          <li>📋 Si descargas una lista tuya y has autorizado YouTube, cada vídeo bajado se quita de la lista.</li>
+          <li>⚠️ Un enlace copiado de la barra del navegador viendo un vídeo de una lista lleva <code>&amp;list=…</code> y bajará toda la lista; para una sola canción usa «Compartir».</li>
+        </ul>
+      </details>
     </section>
-    <section class="caja">
-      <h2>Trabajos</h2>
-      <table id="trabajos"><thead><tr><th>Trabajo</th><th>Estado</th><th>Detalle</th><th></th></tr></thead><tbody></tbody></table>
-    </section>
+    <h2 class="sec">📋 Trabajos</h2>
+    <div id="trabajos"></div>
   </div>
 
   <!-- Ajustes -->
   <div id="vista-ajustes" class="vista pagina" hidden>
     <section class="caja">
       <h2>📁 Carpetas</h2>
-      <p class="nota">Son rutas <strong>dentro del contenedor</strong>. Para usar una carpeta de tu equipo, móntala en <code>docker-compose.yml</code> (por ejemplo <code>/mis/canciones:/karaoke</code>) y escribe aquí la ruta del lado derecho (<code>/karaoke</code>).</p>
-      <label class="campo">Carpeta de descargas <small>donde se guardan los vídeos bajados de YouTube y desde donde se convierten en canciones</small><input id="a-descargas"></label>
-      <label class="campo">Carpeta de canciones UltraStar <small>destino de las canciones convertidas y lista del editor (una subcarpeta por canción con su .txt, vídeo y audio)</small><input id="a-canciones"></label>
+      <div class="selector"><div><b>🎵 Canciones</b><small>Una subcarpeta por canción (con su .txt, vídeo y audio). Es la lista del editor y el destino de las canciones convertidas.</small></div>
+        <input id="a-canciones" readonly placeholder="Sin elegir"><button id="a-canciones-b">📂 Elegir</button></div>
+      <div class="selector"><div><b>⬇️ Descargas</b><small>Donde se guardan los vídeos bajados de YouTube y desde donde se convierten en canciones.</small></div>
+        <input id="a-descargas" readonly placeholder="Sin elegir"><button id="a-descargas-b">📂 Elegir</button></div>
+      <p class="nota">🗂️ Solo se pueden elegir carpetas dentro de la biblioteca: <code id="a-biblioteca"></code> (la carpeta que montaste al instalar).</p>
     </section>
     <section class="caja">
       <h2>⚙️ Procesado de canciones</h2>
-      <p class="nota">Convierte un videoclip en una canción UltraStar: separa la voz, reconoce la letra con Whisper, saca el tono de cada sílaba y crea la carpeta. <strong>También es lo que usa «Reconocer de nuevo un tramo»</strong> en el editor. Necesita unos 6–8 GB de herramientas y modelos, que la app instala por ti en su carpeta de datos la primera vez. Sin tarjeta gráfica NVIDIA es lento (una canción puede tardar horas); si tienes otro equipo más potente, puedes dejarlo desactivado y usar solo las descargas y el editor.</p>
-      <label class="check"><input type="checkbox" id="a-procesar"> Convertir en canciones UltraStar, en este equipo, los vídeos que descargue</label>
-      <div class="fila"><label>Idioma de las letras <select id="a-idioma"><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="pt">Portugués</option><option value="ca">Catalán</option><option value="de">Alemán</option><option value="auto">Detectar</option></select></label>
-        <label>Modelo de Whisper <select id="a-modelo"><option value="">Automático (grande con GPU, medio sin ella)</option><option value="small">Pequeño (rápido, menos preciso)</option><option value="medium">Medio</option><option value="large-v3">Grande (el mejor; necesita GPU)</option></select></label></div>
-      <div class="fila"><strong>Herramientas:</strong> <span id="h-estado"></span> <button id="h-instalar" hidden>Instalar herramientas de procesado</button></div>
-      <p class="nota" id="h-nota"></p>
+      <label class="check"><input type="checkbox" id="a-procesar"><span class="sw"></span> Convertir en canciones UltraStar, en este equipo, los vídeos que descargue</label>
+      <div class="fila"><label>🌍 Idioma <select id="a-idioma"><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="pt">Portugués</option><option value="ca">Catalán</option><option value="de">Alemán</option><option value="auto">Detectar</option></select></label>
+        <label>🧠 Modelo <select id="a-modelo"><option value="">Automático</option><option value="small">Pequeño (rápido)</option><option value="medium">Medio</option><option value="large-v3">Grande (necesita GPU)</option></select></label></div>
+      <div class="fila"><strong>🧰 Herramientas:</strong> <span id="h-estado" class="chip"></span> <button id="h-instalar" hidden>⬇️ Instalar herramientas</button></div>
+      <details class="info"><summary>ℹ️ Qué es esto</summary>
+        <ul>
+          <li>🎤 Separa la voz del acompañamiento, reconoce la letra con Whisper, saca el tono de cada sílaba y crea la carpeta de la canción.</li>
+          <li>🔍 También es lo que usa «Reconocer de nuevo un tramo» en el editor.</li>
+          <li>📦 La app instala sola las herramientas (6–8 GB y 20–60 min) la primera vez; el progreso sale en Descargas.</li>
+          <li>🐢 Sin tarjeta gráfica NVIDIA es lento: una canción puede tardar horas y un tramo, minutos.</li>
+        </ul>
+      </details>
     </section>
     <section class="caja">
-      <h2>▶️ YouTube: quitar de tu lista lo ya descargado</h2>
-      <p class="nota">Opcional. Si descargas una <strong>lista tuya</strong>, la app puede quitar de ella cada vídeo una vez bajado (el vídeo sigue existiendo en YouTube; solo desaparece de la lista). Hace falta una credencial de Google propia (gratuita):</p>
-      <ol class="nota">
-        <li>En <em>console.cloud.google.com</em> crea un proyecto y activa «YouTube Data API v3».</li>
-        <li>En «Pantalla de consentimiento de OAuth» elige «Externo», rellena el nombre y tu correo, añade tu cuenta como usuario de prueba y pulsa «Publicar aplicación» (así el permiso no caduca a los 7 días; quedará «sin verificar», solo tú la usas).</li>
-        <li>En «Credenciales → Crear credenciales → ID de cliente de OAuth» elige «Aplicación de escritorio» y descarga el JSON.</li>
-        <li>Carga aquí ese JSON, pulsa «Obtener enlace», ábrelo, acepta el aviso de «app no verificada» (Avanzado → Ir a…) y el permiso. El navegador acabará en una página que no carga (<code>http://localhost/?…code=…</code>): copia esa dirección entera y pégala abajo.</li>
-      </ol>
-      <p class="nota">Cuota gratuita: unos 200 borrados al día. El JSON y el permiso se guardan solo en este servidor, en tu carpeta privada.</p>
-      <div class="fila"><strong>Estado:</strong> <span id="y-estado"></span></div>
-      <div class="fila"><input type="file" id="y-fichero" accept=".json,application/json"><button id="y-subir">Cargar JSON</button><button id="y-enlace">Obtener enlace</button><button id="y-quitar">Quitar credenciales</button></div>
-      <div class="fila"><input id="y-pegar" placeholder="Pega aquí la dirección completa (http://localhost/?state=…&code=…)" style="flex:1;min-width:260px"><button id="y-canjear">Autorizar</button></div>
+      <h2>▶️ YouTube: quitar de tu lista lo descargado</h2>
+      <div class="fila"><strong>Estado:</strong> <span id="y-estado" class="chip"></span></div>
+      <label class="check"><input type="checkbox" id="a-quitar"><span class="sw"></span> Quitar de la lista de YouTube cada vídeo descargado</label>
+      <details class="info"><summary>📖 Guía paso a paso (credencial propia y gratuita de Google)</summary>
+        <ol class="pasos">
+          <li>En <em>console.cloud.google.com</em> crea un proyecto y activa <b>YouTube Data API v3</b>.</li>
+          <li>En «Pantalla de consentimiento de OAuth» elige <b>Externo</b>, pon un nombre y tu correo, añade tu cuenta como usuario de prueba y pulsa <b>Publicar aplicación</b> (así el permiso no caduca; quedará «sin verificar» y solo la usas tú).</li>
+          <li>En «Credenciales» crea un <b>ID de cliente de OAuth</b> de tipo «Aplicación de escritorio» y descarga el JSON.</li>
+          <li>Carga aquí el JSON y pulsa <b>Obtener enlace</b>. Ábrelo, acepta «app no verificada» (Avanzado → Ir a…) y el permiso.</li>
+          <li>El navegador acabará en una página que no carga (<code>http://localhost/?…code=…</code>): copia esa dirección entera y pégala abajo.</li>
+        </ol>
+        <p class="nota">Cuota gratuita: unos 200 borrados al día. El JSON y el permiso se guardan solo en este servidor, en tu carpeta privada.</p>
+      </details>
+      <div class="fila"><input type="file" id="y-fichero" accept=".json,application/json"><button id="y-subir">📄 Cargar JSON</button><button id="y-enlace">🔗 Obtener enlace</button><button id="y-quitar">🗑️ Quitar</button></div>
+      <div class="fila"><input id="y-pegar" placeholder="Pega aquí la dirección completa (http://localhost/?state=…&code=…)" style="flex:1;min-width:240px"><button id="y-canjear">✅ Autorizar</button></div>
       <div id="y-enlace-v" class="nota" hidden></div>
-      <label class="check"><input type="checkbox" id="a-quitar"> Quitar de la lista de YouTube cada vídeo descargado</label>
     </section>
-    <div class="fila"><button id="a-guardar" class="principal">💾 Guardar ajustes</button><span id="a-msg" class="nota"></span></div>
+    <div class="fila"><button id="a-guardar" class="principal gran">💾 Guardar ajustes</button><span id="a-msg" class="estado"></span></div>
     <section class="caja">
       <h2>🔐 Mi cuenta</h2>
       <div class="fila"><strong id="c-correo"></strong></div>
-      <details><summary>Cambiar la contraseña</summary><div class="fila"><input id="c-actual" type="password" placeholder="Contraseña actual"><input id="c-nueva" type="password" placeholder="Nueva contraseña"><button id="c-cambiar">Cambiar</button></div></details>
-      <details id="c-2fa"><summary>Verificación en dos pasos (app autenticadora)</summary>
-        <p class="nota" id="c-2fa-estado"></p>
-        <div id="c-2fa-pasos" hidden><div id="c-qr"></div><p class="nota">Escanea el código con tu app (Google Authenticator, Authy, 1Password…) o introduce la clave <code id="c-secreto"></code>, y escribe un código para activarla.</p></div>
+      <details><summary>🔑 Cambiar la contraseña</summary><div class="fila"><input id="c-actual" type="password" placeholder="Contraseña actual"><input id="c-nueva" type="password" placeholder="Nueva contraseña"><button id="c-cambiar">Cambiar</button></div></details>
+      <details id="c-2fa"><summary>🛡️ Verificación en dos pasos</summary>
+        <p class="estado" id="c-2fa-estado"></p>
+        <div id="c-2fa-pasos" hidden><div id="c-qr"></div><p class="nota">Escanea el código con tu app (Google Authenticator, Authy, 1Password…) o escribe la clave <code id="c-secreto"></code>, y confirma con un código.</p></div>
         <div class="fila"><button id="c-2fa-activar">Activar</button><input id="c-2fa-codigo" inputmode="numeric" placeholder="Código de 6 dígitos"><button id="c-2fa-ok" hidden>Confirmar</button><button id="c-2fa-quitar" hidden>Desactivar</button></div></details>
-      <p id="c-msg" class="nota"></p>
+      <p id="c-msg" class="estado"></p>
     </section>
     <section class="caja" id="admin" hidden>
       <h2>👑 Administración</h2>
-      <label class="check"><input type="checkbox" id="ad-registro"> Permitir que se registren usuarios nuevos</label>
+      <label class="check"><input type="checkbox" id="ad-registro"><span class="sw"></span> Permitir que se registren usuarios nuevos</label>
       <p class="nota">El primer usuario es el administrador. Cada usuario tiene sus propias carpetas, trabajos y credenciales. Usuarios: <span id="ad-usuarios"></span></p>
     </section>
+  </div>
+</div>
+
+<!-- Selector de carpetas -->
+<div id="modal" hidden>
+  <div class="ventana">
+    <div class="ventana-cab"><strong id="m-titulo">📂 Elegir carpeta</strong><button id="m-cerrar">✖</button></div>
+    <div id="m-ruta" class="miga"></div>
+    <ul id="m-lista"></ul>
+    <div class="ventana-pie"><button id="m-nueva">➕ Nueva carpeta</button><span class="espacio"></span><button id="m-elegir" class="principal">✔ Elegir esta carpeta</button></div>
   </div>
 </div>
 <script src="app.js"></script>

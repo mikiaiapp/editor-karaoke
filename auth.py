@@ -1,4 +1,4 @@
-"""Usuarios según el estándar de ContaMiki: correo + contraseña (bcrypt), verificación por correo, sesión JWT de 30 días,
+"""Usuarios: correo + contraseña (bcrypt), verificación por correo, sesión JWT de 30 días,
 doble factor TOTP y recuperación de contraseña. Solo librería estándar salvo bcrypt y qrcode."""
 import base64
 import hashlib

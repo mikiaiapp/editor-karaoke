@@ -19,9 +19,8 @@ services:
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM=${SMTP_FROM:-}
     volumes:
-      # canciones UltraStar (una carpeta por canción); en Ajustes se escribe la ruta de dentro: /karaoke
-      - ${KARAOKE_PATH:?define KARAOKE_PATH en las variables del stack}:/karaoke
-      # vídeos descargados de YouTube; en Ajustes: /descargas
-      - ${DESCARGAS_PATH:-/volume1/docker/editor-karaoke/descargas}:/descargas
-      # base de datos, copias de cada .txt antes de guardar, herramientas de procesado y modelos
-      - ${DATA_PATH:-/volume1/docker/editor-karaoke/data}:/data
+      # Una sola carpeta de tu equipo: la que contiene tus canciones y descargas (por ejemplo, tu carpeta de música).
+      # Dentro de la app, en Ajustes, eliges con un explorador qué subcarpetas usar.
+      - ${BIBLIOTECA_PATH:?define BIBLIOTECA_PATH en las variables del stack}:/biblioteca
+      # Base de datos, copias de cada .txt antes de guardar, herramientas de procesado y modelos
+      - ${DATA_PATH:-./data}:/data

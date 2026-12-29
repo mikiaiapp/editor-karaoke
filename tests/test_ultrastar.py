@@ -18,7 +18,7 @@ assert [x["txt"] for x in r] == ["te ", "bus", "có "] and [x["ini"] for x in r]
 r = u.repartir(n, "te busco aquí")      # 3 palabras ≠ 2: se reparte sobre toda la línea
 assert r[0]["ini"] == 0 and r[-1]["ini"] + r[-1]["dur"] <= 19 and len(r) == 6, r
 
-# Ida y vuelta con canciones reales (solo las creadas por Karaoke Miki)
+# Ida y vuelta con canciones reales (solo las creadas por el extractor)
 raiz = os.environ.get("KARAOKE_DIR", "/karaoke")
 ok = tot = 0
 for f in sorted(glob.glob(raiz + "/*/*.txt")):
@@ -26,7 +26,7 @@ for f in sorted(glob.glob(raiz + "/*/*.txt")):
         t = open(f, encoding="utf-8-sig").read()
     except UnicodeDecodeError:
         continue
-    if "#CREATOR:Karaoke Miki" not in t:
+    if "#CREATOR:Karaoke Miki" not in t and "#CREATOR:Editor Karaoke" not in t:
         continue
     tot += 1
     m = u.leer(t)

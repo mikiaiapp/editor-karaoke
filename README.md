@@ -1,49 +1,86 @@
-# Editor Karaoke
+# 🎤 Editor Karaoke
 
-Aplicación web para **crear y corregir canciones en formato UltraStar** (`.txt` + vídeo + audio): descarga vídeos de YouTube, los convierte en canciones (voz separada, letra reconocida con Whisper, tono de cada sílaba) y las edita en el navegador con el vídeo y la letra en tiempo real. Con usuarios (cada uno con sus carpetas y credenciales), pensada para uso doméstico en red local o VPN.
+Aplicación web para **crear, revisar y corregir canciones de karaoke en formato UltraStar** (un `.txt` con la letra y las notas, más el vídeo y el audio). Descarga vídeos de YouTube, los convierte en canciones y te deja repasarlas en el navegador, con el vídeo y la letra moviéndose a la vez.
 
-## Qué hace
-- **Editor**: lista de canciones; vídeo con la letra resaltada; corregir el texto de cada frase (la herramienta reparte las sílabas sobre las notas); en los **dúos**, marcar cada frase como voz 1, voz 2 o ambos (a mano, por selección o en vivo con las teclas 1/2/3) y poner el nombre de cada cantante; guardar (Ctrl+S) con copia previa del `.txt`; deshacer (Ctrl+Z).
-- **Reconocer de nuevo un tramo**: marca un inicio y un fin y la app vuelve a transcribir ese tramo «más a fondo» (separa la voz, haz de 10, sin filtro de silencio, con las frases vecinas como pista, y revisa las ventanas con voz donde no salió nada). Te enseña la letra propuesta y solo la sustituye si pulsas «Aplicar» (reversible).
-- **Descargas de YouTube**: pega el enlace de un vídeo o de una lista; baja en mp4 1080p (o mp3) con el nombre `Artista_Título`. Opcionalmente **quita de tu lista de YouTube** cada vídeo bajado y, si lo activas, **lo convierte en canción UltraStar**.
-- **Ajustes** (con explicación de cada opción): carpeta de descargas, carpeta de canciones, procesado (idioma, modelo, instalación de herramientas), credenciales de YouTube, contraseña y verificación en dos pasos, y —para el administrador— apertura del registro.
-- **Usuarios** (estándar de ContaMiki): correo + contraseña (bcrypt), verificación por correo, sesión de 30 días, doble factor TOTP y recuperación de contraseña. El primer usuario es el administrador; el registro se cierra después (el administrador puede abrirlo).
+Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspberry Pi potente…) al que entras desde cualquier dispositivo de tu red.
 
-## Instalar (Docker)
-```
-docker compose up -d --build
-```
-Variables (en un `.env` o en el stack):
-| Variable | Qué es |
+## ✨ Qué puedes hacer
+| | |
 |---|---|
-| `JWT_SECRET` | **Obligatoria.** Cadena larga y aleatoria (firma las sesiones). Sin ella la app no arranca. |
-| `KARAOKE_PATH` | **Obligatoria.** Carpeta de tu equipo con las canciones (dentro del contenedor es `/karaoke`). |
-| `DESCARGAS_PATH` | Carpeta de los vídeos descargados (dentro: `/descargas`). |
-| `DATA_PATH` | Base de datos, copias de seguridad, herramientas de procesado y modelos (dentro: `/data`). |
-| `APP_URL` | Dirección con la que abres la app (la usan los enlaces de los correos). |
+| 🎵 **Biblioteca** | Cuadrícula de carátulas con búsqueda, abecedario, filtros (dúos, novedades) y estadísticas. |
+| ✏️ **Corregir la letra** | Edita cada frase como texto normal mientras suena el vídeo; la app reparte las sílabas sobre las notas. |
+| 👥 **Dúos** | Marca qué voz canta cada frase (a mano, por selección o en vivo con las teclas 1 · 2 · 3) y pon el nombre de cada cantante. |
+| 🗺️ **Mapa de la canción** | Una barra con todas las frases por colores; los huecos sin letra salen marcados en rojo. |
+| 🔍 **Reconocer de nuevo un tramo** | Marca un tramo (o toca un hueco rojo) y la app vuelve a transcribirlo con más cuidado. Te enseña la letra propuesta y solo la sustituye si la aceptas; se puede deshacer. |
+| ⬇️ **Descargas de YouTube** | Pega el enlace de un vídeo o de una lista: se guarda en 1080p (o mp3) como `Artista_Título`. |
+| ⚙️ **Conversión automática** | Opcional: convierte cada vídeo descargado en una canción UltraStar completa (separa la voz, reconoce la letra y saca el tono de cada sílaba). |
+| 📋 **Limpiar tu lista de YouTube** | Opcional: al descargar una lista tuya, quita de ella cada vídeo ya bajado. |
+| 👤 **Usuarios** | Cada persona tiene su cuenta, sus carpetas y sus credenciales. |
+
+## 🚀 Instalar con Docker
+Necesitas Docker y `docker compose`.
+
+1. Descarga el proyecto: `git clone https://github.com/mikiaiapp/editor-karaoke && cd editor-karaoke`
+2. Crea un fichero `.env` junto a `docker-compose.yml` con lo mínimo:
+   ```
+   JWT_SECRET=pon-aqui-una-cadena-larga-y-aleatoria
+   BIBLIOTECA_PATH=/ruta/de/tu/carpeta/de/musica
+   ```
+   `BIBLIOTECA_PATH` es **la única carpeta** que la app podrá ver: la que contiene (o contendrá) tus canciones y tus descargas. Las subcarpetas concretas las eliges después dentro de la app.
+3. Arranca: `docker compose up -d --build`
+4. Abre `http://<tu-servidor>:8097`, crea tu cuenta (la primera es la administradora) y sigue los pasos de abajo.
+
+### Primer arranque
+1. **Verifica tu correo** (o, si no has configurado correo, busca el enlace en `docker logs editor-karaoke`).
+2. Ve a **⚙️ Ajustes → Carpetas** y pulsa **📂 Elegir** junto a «Canciones» y «Descargas». Se abre un explorador con las carpetas de tu biblioteca; puedes crear carpetas nuevas desde ahí.
+3. ¡Listo! Tus canciones aparecen en **🎵 Canciones**.
+
+### Variables (todas opcionales salvo las dos primeras)
+| Variable | Para qué sirve |
+|---|---|
+| `JWT_SECRET` | **Obligatoria.** Cadena larga y aleatoria que firma las sesiones. Sin ella la app no arranca. |
+| `BIBLIOTECA_PATH` | **Obligatoria.** Carpeta de tu equipo que se pone a disposición de la app. |
+| `DATA_PATH` | Dónde guarda la base de datos, las copias de seguridad, las herramientas de procesado y los modelos (por defecto `./data`). |
+| `APP_URL` | La dirección con la que abres la app (la usan los enlaces de los correos). |
 | `PORT` | Puerto (8097 por defecto). |
-| `REGISTRO_ABIERTO` | `true` deja registrarse a cualquiera tras el primer usuario (por defecto, cerrado). |
-| `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | Servicio de correo central (opcional; tiene prioridad). |
-| `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Correo SMTP directo. Sin correo configurado, el enlace de verificación sale en el registro del contenedor (`docker logs editor-karaoke`). |
+| `REGISTRO_ABIERTO` | `true` deja registrarse a cualquiera después del primer usuario (por defecto, cerrado; el administrador también lo cambia en Ajustes). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Correo saliente (verificación de cuenta y recuperar contraseña). |
+| `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | Alternativa a SMTP: un servicio propio que reciba `POST <URL>/send` con `{to, subject, text, html, key, fromName}`. |
 
-Abre `http://<equipo>:8097`, crea la cuenta (la primera es administradora), verifica el correo y revisa **Ajustes**.
+Si no configuras correo, la app sigue funcionando y los enlaces salen en el registro del contenedor.
 
-**Seguridad:** pensada para tu red local o VPN. Si la expones a internet, ponla detrás de HTTPS (proxy inverso), define `APP_URL` con `https://` y mantén cerrado el registro.
+## 🔐 Cuentas y seguridad
+- Registro con **correo y contraseña** (guardada con bcrypt) y verificación por correo.
+- **Verificación en dos pasos** opcional con cualquier app autenticadora (Google Authenticator, Authy, 1Password…), desde Ajustes → Mi cuenta.
+- Recuperación de contraseña por correo; sesiones de 30 días.
+- Esta aplicación **no está pensada para exponerse a internet tal cual**. Úsala en tu red local o por VPN; si la publicas, ponla detrás de HTTPS (proxy inverso), define `APP_URL` con `https://` y deja cerrado el registro.
 
-## Procesado de canciones (opcional, pesado)
-Convertir un vídeo en canción y «Reconocer de nuevo un tramo» usan Whisper y Demucs. Para que la imagen sea ligera, **la app los instala por ti** en `DATA_PATH` la primera vez (Ajustes → Procesado → «Instalar herramientas»: PyTorch para procesador, Whisper, Demucs, SpeechBrain y los modelos, unos 6–8 GB y 20–60 min). Sin tarjeta gráfica NVIDIA una canción completa puede tardar horas; un tramo corto, minutos. Si ya tienes un entorno con las herramientas, apunta a su Python con la variable `PROCESADO_PYTHON` y no se instala nada. El procesado en un equipo más potente (con GPU) se puede hacer con `procesado/extraer.py` fuera de la app.
+## ⚙️ Conversión de vídeos y reconocimiento de tramos
+Estas funciones usan modelos de inteligencia artificial (Whisper para la letra, Demucs para separar la voz). Para que la instalación sea ligera, **la app los instala por ti** la primera vez que lo pides (Ajustes → Procesado → «Instalar herramientas»): son unos 6–8 GB y entre 20 y 60 minutos, y el progreso se ve en **⬇️ Descargas**.
 
-## YouTube: quitar de la lista lo descargado (opcional)
-Necesita una credencial OAuth propia y gratuita de Google (la guía paso a paso está en Ajustes → YouTube): proyecto en Google Cloud, «YouTube Data API v3», pantalla de consentimiento «Externo» publicada, credencial «Aplicación de escritorio». Cada usuario carga su JSON y autoriza una vez. El JSON y el permiso se guardan en `DATA_PATH/usuarios/<id>/youtube` (permisos 600). Cuota gratuita: unos 200 borrados al día.
+- Con una tarjeta gráfica NVIDIA va rápido; **sin ella es lento** (una canción completa puede tardar horas; un tramo corto, unos minutos).
+- Puedes dejar el procesado desactivado y usar solo las descargas y el editor.
+- Si ya tienes un entorno de Python con esas herramientas, apunta a él con `PROCESADO_PYTHON=/ruta/al/python` y no se instala nada.
+- Para el reconocimiento de tramos, la voz se obtiene restando el instrumental (`[INSTR].mp3`) a la canción cuando existe; si no, se separa con Demucs.
 
-## Sin Docker
-`pip install -r requirements.txt` y `JWT_SECRET=… DATA_DIR=./datos python3 server.py` (necesita `ffmpeg` en el PATH).
+## ▶️ Quitar de tu lista de YouTube lo ya descargado (opcional)
+Necesita una credencial propia y gratuita de Google; la guía paso a paso está en **Ajustes → YouTube**:
+1. En Google Cloud crea un proyecto y activa «YouTube Data API v3».
+2. Pantalla de consentimiento «Externo»: añade tu cuenta como usuario de prueba y pulsa «Publicar aplicación» (así el permiso no caduca).
+3. Crea un «ID de cliente de OAuth» de tipo «Aplicación de escritorio» y descarga el JSON.
+4. En la app: carga el JSON, pulsa «Obtener enlace», acepta el permiso y pega la dirección final en la que acaba el navegador.
 
-## Pruebas
-- `python3 tests/test_ultrastar.py` — lectura/escritura UltraStar (con `KARAOKE_DIR` apuntando a canciones reales comprueba que leer y volver a escribir deja el fichero idéntico) y reparto de sílabas.
-- `python3 tests/test_app.py` — usuarios, doble factor, recuperación, ajustes, canciones, guardado y YouTube contra un servidor temporal (no envía correos).
+El JSON y el permiso se guardan solo en tu servidor, en una carpeta privada de tu usuario. La cuota gratuita permite unos 200 borrados al día. El vídeo no se borra de YouTube, solo sale de tu lista.
 
-## Pendiente
-- Recortar la presentación y la despedida del vídeo (con ffmpeg) y quitar la letra que caiga fuera.
-- Línea de tiempo con onda de audio para arrastrar los tiempos de cada frase.
-- Claves de acceso (passkeys / Face ID / huella).
+## 🧪 Sin Docker
+Necesitas Python 3.11+ y `ffmpeg`: `pip install -r requirements.txt` y después
+`JWT_SECRET=… BIBLIOTECA_DIR=/ruta/a/tu/musica DATA_DIR=./datos python3 server.py`.
+
+## ✅ Pruebas
+- `python3 tests/test_ultrastar.py`: lectura y escritura del formato y reparto de sílabas.
+- `python3 tests/test_app.py`: usuarios, doble factor, recuperación, ajustes, explorador de carpetas, canciones y guardado contra un servidor temporal (no envía correos).
+
+## 🗺️ En el horizonte
+- Recortar la presentación y la despedida del vídeo.
+- Línea de tiempo con onda de audio para ajustar los tiempos arrastrando.
+- Claves de acceso (Face ID / huella).

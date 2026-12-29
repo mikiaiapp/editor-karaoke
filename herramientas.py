@@ -10,7 +10,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(DATOS, "herramientas")
 VENV = os.path.join(DIR, "venv")
 MARCA = os.path.join(DIR, "instalado.ok")
-# Si ya tienes un entorno con las herramientas (p. ej. el del NAS de Miki), apunta a él con PROCESADO_PYTHON y no se instala nada.
+# Si ya tienes un entorno con las herramientas (p. ej. uno ya instalado en tu equipo), apunta a él con PROCESADO_PYTHON y no se instala nada.
 EXTERNO = os.environ.get("PROCESADO_PYTHON")
 
 
