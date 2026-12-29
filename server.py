@@ -56,7 +56,7 @@ def listar(uid):
         if not txt:
             continue
         mt = int(os.path.getmtime(txt))
-        clave = (txt, mt)
+        clave = (txt, mt, os.path.getsize(txt))
         if clave not in _cache_lista:
             try:
                 crudo = open(txt, "rb").read().replace(b"\r", b"")
@@ -73,14 +73,15 @@ def listar(uid):
                                    "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
                                    "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
-    # «añadida»: la primera vez que la biblioteca ve una canción (en el primer escaneo, 0: no cuenta como novedad)
+    # «añadida»: en el primer escaneo, la fecha del .txt de cada canción (así «Novedades» ya sirve: las antiguas conservan su fecha);
+    # después, el momento en que la biblioteca ve por primera vez una canción nueva. Al guardar se respeta la fecha del .txt.
     vistas = {x["nombre"]: x["visto"] for x in db.q("SELECT nombre, visto FROM vistas WHERE usuario_id=?", (uid,))}
     primera = not vistas
     favs = {x["nombre"] for x in db.q("SELECT nombre FROM favoritas WHERE usuario_id=?", (uid,))}
     ahora = time.time()
     for c in res:
         if c["nombre"] not in vistas:
-            vistas[c["nombre"]] = 0 if primera else ahora
+            vistas[c["nombre"]] = c["mtime"] if primera else ahora
             db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
         c["anadida"] = vistas[c["nombre"]]
         c["fav"] = c["nombre"] in favs
@@ -117,7 +118,9 @@ def guardar(uid, nombre, modelo):
     os.makedirs(copias, exist_ok=True)
     copia = os.path.join(copias, time.strftime("%Y%m%d-%H%M%S") + ".txt")
     shutil.copy2(txt, copia)
+    antes = os.stat(txt)
     u.escribir_fichero(txt, modelo, cod)
+    os.utime(txt, (antes.st_atime, antes.st_mtime))          # editar no convierte una canción en «novedad»
     return {"ok": True}
 
 

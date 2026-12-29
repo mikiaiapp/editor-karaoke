@@ -108,7 +108,7 @@ try:
     assert os.path.isdir(desc)
     lista = d("/api/canciones")
     assert [x["nombre"] for x in lista] == ["Artista - Tema"], lista
-    assert lista[0]["anadida"] == 0 and lista[0]["fav"] is False and lista[0]["titulo"] == "Tema" and lista[0]["artista"] == "Artista"   # primer escaneo: no es novedad
+    assert lista[0]["anadida"] == lista[0]["mtime"] and lista[0]["fav"] is False and lista[0]["titulo"] == "Tema" and lista[0]["artista"] == "Artista"   # primer escaneo: la fecha del .txt
     d("/api/favorita", {"c": "Artista - Tema", "valor": True})
     assert d("/api/canciones")[0]["fav"] is True
     d("/api/favorita", {"c": "../x", "valor": True}, 400)
@@ -121,7 +121,9 @@ try:
     # un tramo con pulsos negativos se normaliza al guardar (GAP adelantado)
     m = cn["modelo"]
     m["lineas"][0]["notas"].insert(0, {"t": ":", "ini": -10, "dur": 3, "tono": 5, "txt": "ey "})
+    mt_antes = os.stat(os.path.join(c1, "Artista - Tema.txt")).st_mtime
     d("/api/guardar", {"c": "Artista - Tema", "modelo": m})
+    assert os.stat(os.path.join(c1, "Artista - Tema.txt")).st_mtime == mt_antes          # guardar no cambia la fecha del .txt
     txt = open(os.path.join(c1, "Artista - Tema.txt")).read()
     assert "#GAP:500" in txt and ": 0 3 5 ey " in txt, txt
     assert os.listdir(os.path.join(datos, "copias", "1", "Artista - Tema"))
