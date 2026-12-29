@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Editor Karaoke: servidor web (solo librería estándar). Sirve la interfaz, los medios de cada canción con soporte de
-Range (para saltar en el vídeo) y una pequeña API para leer, corregir y guardar los .txt UltraStar."""
+"""Editor Karaoke: servidor web. Sirve la interfaz, los medios de cada canción (con Range) y la API: usuarios, ajustes,
+edición de canciones UltraStar, descargas de YouTube y trabajos de procesado. Dependencias: bcrypt y qrcode (+ yt-dlp)."""
 import json
 import mimetypes
 import os
@@ -11,21 +11,30 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import auth
+import db
+import herramientas
+import trabajos
 import ultrastar as u
+import youtube
 
-RAIZ = os.path.realpath(os.environ.get("KARAOKE_DIR", "/karaoke"))
 DATOS = os.environ.get("DATA_DIR", "/data")
 PUERTO = int(os.environ.get("PORT", "8097"))
 ESTATICOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 IGNORAR = {"Nuevas", "@eaDir", "#recycle"}
 
 
-def carpeta_segura(nombre):
-    """Ruta real de una carpeta de canción dentro de RAIZ, o None."""
+# ---------- Canciones (la carpeta es la de cada usuario) ----------
+def raiz(uid):
+    return os.path.realpath(db.ajustes_get(uid)["canciones"])
+
+
+def carpeta_segura(uid, nombre):
+    r = raiz(uid)
     if not nombre or "/" in nombre or "\\" in nombre or nombre in IGNORAR or nombre.startswith("."):
         return None
-    ruta = os.path.realpath(os.path.join(RAIZ, nombre))
-    return ruta if os.path.dirname(ruta) == RAIZ and os.path.isdir(ruta) else None
+    ruta = os.path.realpath(os.path.join(r, nombre))
+    return ruta if os.path.dirname(ruta) == r and os.path.isdir(ruta) else None
 
 
 def fichero_txt(carpeta):
@@ -33,13 +42,14 @@ def fichero_txt(carpeta):
     return os.path.join(carpeta, t[0]) if t else None
 
 
-def listar():
+def listar(uid):
+    r = raiz(uid)
+    if not os.path.isdir(r):
+        return []
     res = []
-    for n in sorted(os.listdir(RAIZ), key=str.lower):
-        c = carpeta_segura(n)
-        if not c:
-            continue
-        txt = fichero_txt(c)
+    for n in sorted(os.listdir(r), key=str.lower):
+        c = carpeta_segura(uid, n)
+        txt = c and fichero_txt(c)
         if txt:
             try:
                 dueto = b"\nP2" in open(txt, "rb").read().replace(b"\r", b"")
@@ -49,8 +59,8 @@ def listar():
     return res
 
 
-def cancion(nombre):
-    c = carpeta_segura(nombre)
+def cancion(uid, nombre):
+    c = carpeta_segura(uid, nombre)
     txt = c and fichero_txt(c)
     if not txt:
         return None
@@ -61,12 +71,12 @@ def cancion(nombre):
     return {"nombre": nombre, "fichero": os.path.basename(txt), "codificacion": cod, "medios": medios, "modelo": modelo}
 
 
-def guardar(nombre, modelo):
-    c = carpeta_segura(nombre)
+def guardar(uid, nombre, modelo):
+    c = carpeta_segura(uid, nombre)
     txt = c and fichero_txt(c)
     if not txt:
         raise ValueError("canción no encontrada")
-    for l in modelo["lineas"]:           # validación mínima: que nada rompa el fichero
+    for l in modelo["lineas"]:
         for n in l["notas"]:
             n["ini"], n["dur"], n["tono"] = int(n["ini"]), max(1, int(n["dur"])), int(n["tono"])
             n["txt"] = str(n["txt"]).replace("\n", " ").replace("\r", "")
@@ -75,14 +85,28 @@ def guardar(nombre, modelo):
     actual, cod = u.leer_fichero(txt)
     if actual.get("relativo"):
         raise ValueError("esta canción usa tiempos relativos (#RELATIVE): no se puede editar aquí")
-    copias = os.path.join(DATOS, "copias", nombre)
+    copias = os.path.join(DATOS, "copias", str(uid), nombre)
     os.makedirs(copias, exist_ok=True)
     copia = os.path.join(copias, time.strftime("%Y%m%d-%H%M%S") + ".txt")
     shutil.copy2(txt, copia)
     u.escribir_fichero(txt, modelo, cod)
-    return {"copia": copia}
+    return {"ok": True}
 
 
+def validar_carpeta(ruta):
+    if not ruta or not os.path.isabs(ruta):
+        raise ValueError("La ruta debe ser absoluta (la del contenedor, p. ej. /karaoke).")
+    os.makedirs(ruta, exist_ok=True)
+    prueba = os.path.join(ruta, ".escritura_ek")
+    try:
+        open(prueba, "w").close()
+        os.remove(prueba)
+    except OSError:
+        raise ValueError("No puedo escribir en %s (revisa los permisos o que esté montada en el docker-compose)." % ruta)
+    return os.path.realpath(ruta)
+
+
+# ---------- HTTP ----------
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "EditorKaraoke"
@@ -90,14 +114,20 @@ class Manejador(BaseHTTPRequestHandler):
     def log_message(self, fmt, *a):
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % a))
 
-    def _json(self, datos, codigo=200):
+    def _json(self, datos, codigo=200, cookies=()):
         cuerpo = json.dumps(datos, ensure_ascii=False).encode()
         self.send_response(codigo)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(cuerpo)))
         self.send_header("Cache-Control", "no-store")
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
         self.end_headers()
         self.wfile.write(cuerpo)
+
+    def _cookie(self, valor, segundos):
+        seguro = "; Secure" if auth.APP_URL.startswith("https") else ""
+        return "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s" % (auth.COOKIE, valor, segundos, seguro)
 
     def _fichero(self, ruta, cache="no-cache"):
         tam = os.path.getsize(ruta)
@@ -143,27 +173,25 @@ class Manejador(BaseHTTPRequestHandler):
                     return
                 resto -= len(trozo)
 
+    def usuario(self):
+        return auth.usuario_de_cookie(self.headers.get("Cookie"))
+
     def do_HEAD(self):
         self.do_GET()
 
+    # ----- GET -----
     def do_GET(self):
         p = urllib.parse.urlparse(self.path)
         ruta = urllib.parse.unquote(p.path)
         q = urllib.parse.parse_qs(p.query)
         try:
-            if ruta == "/api/canciones":
-                return self._json(listar())
-            if ruta == "/api/cancion":
-                d = cancion(q.get("c", [""])[0])
-                return self._json(d) if d else self._json({"error": "no encontrada"}, 404)
-            if ruta.startswith("/medio/"):
-                _, _, resto = ruta.partition("/medio/")
-                nombre, _, fichero = resto.partition("/")
-                c = carpeta_segura(nombre)
-                f = c and os.path.realpath(os.path.join(c, fichero))
-                if f and os.path.dirname(f) == c and os.path.isfile(f):
-                    return self._fichero(f)
-                return self._json({"error": "no encontrado"}, 404)
+            if ruta == "/api/auth/info":
+                return self._json({"registro_abierto": auth.registro_abierto(), "hay_usuarios": db.uno("SELECT id FROM usuarios LIMIT 1") is not None})
+            if ruta.startswith("/api/") or ruta.startswith("/medio/"):
+                us = self.usuario()
+                if not us:
+                    return self._json({"error": "Sesión no iniciada"}, 401)
+                return self._get_privado(us, ruta, q)
             if ruta == "/":
                 ruta = "/index.html"
             f = os.path.realpath(os.path.join(ESTATICOS, ruta.lstrip("/")))
@@ -174,30 +202,160 @@ class Manejador(BaseHTTPRequestHandler):
             sys.stderr.write("error GET %s: %s %s\n" % (ruta, type(e).__name__, e))
             return self._json({"error": "error interno"}, 500)
 
+    def _get_privado(self, us, ruta, q):
+        uid = us["id"]
+        if ruta == "/api/yo":
+            return self._json({"id": uid, "correo": us["correo"], "admin": bool(us["admin"]), "totp": bool(us["totp_activo"])})
+        if ruta == "/api/ajustes":
+            a = db.ajustes_get(uid)
+            r = {"ajustes": a, "youtube": youtube.estado(DATOS, uid), "herramientas": herramientas.estado()}
+            if us["admin"]:
+                r["admin"] = {"registro_abierto": auth.registro_abierto(),
+                              "usuarios": [x["correo"] for x in db.q("SELECT correo FROM usuarios ORDER BY id")]}
+            return self._json(r)
+        if ruta == "/api/canciones":
+            return self._json(listar(uid))
+        if ruta == "/api/cancion":
+            d = cancion(uid, q.get("c", [""])[0])
+            return self._json(d) if d else self._json({"error": "no encontrada"}, 404)
+        if ruta == "/api/trabajos":
+            return self._json(trabajos.listar(uid))
+        if ruta.startswith("/medio/"):
+            nombre, _, fichero = ruta[len("/medio/"):].partition("/")
+            c = carpeta_segura(uid, nombre)
+            f = c and os.path.realpath(os.path.join(c, fichero))
+            if f and os.path.dirname(f) == c and os.path.isfile(f):
+                return self._fichero(f)
+        return self._json({"error": "no encontrado"}, 404)
+
+    # ----- POST -----
     def do_POST(self):
         ruta = urllib.parse.urlparse(self.path).path
         try:
+            origen = self.headers.get("Origin")
+            if origen and urllib.parse.urlparse(origen).netloc != self.headers.get("Host"):
+                return self._json({"error": "Origen no permitido"}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             if n > 5_000_000:
                 return self._json({"error": "demasiado grande"}, 413)
-            datos = json.loads(self.rfile.read(n) or b"{}")
-            if ruta == "/api/guardar":
-                return self._json(guardar(datos["c"], datos["modelo"]))
-            if ruta == "/api/repartir":
-                return self._json({"notas": u.repartir(datos["notas"], datos["texto"])})
-            return self._json({"error": "no encontrado"}, 404)
+            d = json.loads(self.rfile.read(n) or b"{}")
+            if ruta.startswith("/api/auth/") and ruta != "/api/auth/cambiar":
+                return self._post_auth(ruta, d)
+            us = self.usuario()
+            if not us:
+                return self._json({"error": "Sesión no iniciada"}, 401)
+            return self._post_privado(us, ruta, d)
+        except auth.ErrorAuth as e:
+            return self._json({"error": str(e)}, e.codigo)
         except (KeyError, ValueError, TypeError) as e:
             return self._json({"error": "petición no válida: %s" % (e if isinstance(e, ValueError) else type(e).__name__)}, 400)
         except Exception as e:
             sys.stderr.write("error POST %s: %s %s\n" % (ruta, type(e).__name__, e))
             return self._json({"error": "error interno"}, 500)
 
+    def _post_auth(self, ruta, d):
+        acc = ruta[len("/api/auth/"):]
+        if acc == "registro":
+            return self._json(auth.registrar(d.get("correo"), d.get("clave")))
+        if acc == "verificar":
+            return self._json(auth.verificar(d.get("token")))
+        if acc == "reenviar":
+            return self._json(auth.reenviar(d.get("correo")))
+        if acc == "acceso":
+            r = auth.acceso(d.get("correo"), d.get("clave"))
+            if "sesion" in r:
+                return self._json({"ok": True}, cookies=[self._cookie(r.pop("sesion"), 30 * 86400)])
+            return self._json(r)
+        if acc == "acceso2fa":
+            r = auth.acceso_2fa(d.get("token"), d.get("codigo"))
+            return self._json({"ok": True}, cookies=[self._cookie(r["sesion"], 30 * 86400)])
+        if acc == "olvide":
+            return self._json(auth.olvide(d.get("correo")))
+        if acc == "restablecer":
+            return self._json(auth.restablecer(d.get("token"), d.get("nueva")))
+        if acc == "salir":
+            return self._json({"ok": True}, cookies=[self._cookie("", 0)])
+        return self._json({"error": "no encontrado"}, 404)
+
+    def _post_privado(self, us, ruta, d):
+        uid = us["id"]
+        if ruta == "/api/auth/cambiar":
+            return self._json(auth.cambiar_clave(us, d.get("actual"), d.get("nueva")))
+        if ruta == "/api/2fa/preparar":
+            return self._json(auth.totp_preparar(us))
+        if ruta == "/api/2fa/confirmar":
+            return self._json(auth.totp_confirmar(us, d.get("codigo")))
+        if ruta == "/api/2fa/quitar":
+            return self._json(auth.totp_quitar(us, d.get("codigo")))
+        if ruta == "/api/ajustes":
+            nuevo = {}
+            for k in ("descargas", "canciones"):
+                if k in d:
+                    nuevo[k] = validar_carpeta(str(d[k]).strip())
+            for k in ("procesar", "quitar_de_lista"):
+                if k in d:
+                    nuevo[k] = bool(d[k])
+            for k in ("idioma", "modelo"):
+                if k in d:
+                    nuevo[k] = str(d[k]).strip()
+            if nuevo.get("modelo") not in (None, "", "tiny", "base", "small", "medium", "large-v3"):
+                raise ValueError("Modelo no válido")
+            return self._json({"ajustes": db.ajustes_set(uid, nuevo)})
+        if ruta == "/api/admin/registro":
+            if not us["admin"]:
+                return self._json({"error": "Solo el administrador"}, 403)
+            db.global_set("registro_abierto", "true" if d.get("abierto") else "false")
+            return self._json({"registro_abierto": auth.registro_abierto()})
+        if ruta == "/api/guardar":
+            return self._json(guardar(uid, d["c"], d["modelo"]))
+        if ruta == "/api/repartir":
+            return self._json({"notas": u.repartir(d["notas"], d["texto"])})
+        # ---- trabajos ----
+        if ruta == "/api/trabajos/descargar":
+            m = trabajos.URL_RE.search(d.get("url", ""))
+            if not m:
+                raise ValueError("Pega un enlace de YouTube (vídeo o lista).")
+            url = m.group(0).rstrip(").,;")
+            modo = "audio" if d.get("modo") == "audio" else "video"
+            return self._json({"id": trabajos.encolar(uid, "descarga", "Descargar " + url[:80], {"url": url, "modo": modo})})
+        if ruta == "/api/trabajos/tramo":
+            c = carpeta_segura(uid, d["c"])
+            if not c:
+                raise ValueError("canción no encontrada")
+            ini, fin = float(d["ini"]), float(d["fin"])
+            if fin - ini < 2 or fin - ini > 180:
+                raise ValueError("El tramo debe durar entre 2 segundos y 3 minutos.")
+            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", "")}
+            return self._json({"id": trabajos.encolar(uid, "tramo", "Reconocer %s (%s–%s)" % (d["c"][:40], int(ini), int(fin)), datos)})
+        if ruta == "/api/trabajos/cancelar":
+            return self._json({"ok": trabajos.cancelar(uid, int(d["id"]))})
+        if ruta == "/api/herramientas/instalar":
+            if herramientas.estado()["listo"]:
+                raise ValueError("Las herramientas ya están instaladas.")
+            return self._json({"id": trabajos.encolar(uid, "instalar", "Instalar herramientas de procesado", {})})
+        # ---- YouTube ----
+        if ruta == "/api/youtube/credenciales":
+            youtube.guardar_credenciales(DATOS, uid, d.get("json", ""))
+            return self._json(youtube.estado(DATOS, uid))
+        if ruta == "/api/youtube/enlace":
+            return self._json({"enlace": youtube.enlace(DATOS, uid)})
+        if ruta == "/api/youtube/canjear":
+            youtube.canjear(DATOS, uid, d.get("entrada", ""))
+            return self._json(youtube.estado(DATOS, uid))
+        if ruta == "/api/youtube/quitar":
+            youtube.quitar(DATOS, uid)
+            return self._json(youtube.estado(DATOS, uid))
+        return self._json({"error": "no encontrado"}, 404)
+
 
 def main():
-    os.makedirs(DATOS, exist_ok=True)
+    if not auth.JWT_SECRET:
+        raise SystemExit("Falta la variable JWT_SECRET (cadena larga y aleatoria). La app no arranca sin ella.")
+    db.iniciar(os.path.join(DATOS, "app.db"))
+    trabajos.iniciar()
     srv = ThreadingHTTPServer(("0.0.0.0", PUERTO), Manejador)
     srv.daemon_threads = True
-    print("Editor Karaoke en el puerto %d (canciones: %s)" % (PUERTO, RAIZ), flush=True)
+    print("Editor Karaoke en el puerto %d" % PUERTO, flush=True)
     srv.serve_forever()
 
 

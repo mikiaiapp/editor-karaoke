@@ -100,6 +100,7 @@ def leer(texto):
 
 
 def escribir(m):
+    m = normalizar(m)
     salida = ["#%s:%s" % (k, v) for k, v in m["cabeceras"]]
     duo = bool(m.get("cantantes")) or any(l["voz"] != 1 for l in m["lineas"])
     if duo:
@@ -248,3 +249,17 @@ def escribir_fichero(ruta, modelo, codificacion="utf-8-sig"):
     cod = "utf-8" if codificacion == "utf-8-sig" and not open(ruta, "rb").read(3) == b"\xef\xbb\xbf" else codificacion
     with open(ruta, "w", encoding=cod, newline="\n") as f:
         f.write(escribir(modelo))
+
+
+def normalizar(m):
+    """Si alguna nota cae antes del #GAP (pulso negativo, p. ej. tras reconocer de nuevo un tramo), adelanta el GAP y desplaza todo."""
+    minimo = min((n["ini"] for l in m["lineas"] for n in l["notas"]), default=0)
+    if minimo < 0:
+        beat = 15000.0 / (_num(m["bpm"], 300) or 300)
+        m["gap"] = max(0, int(round(m["gap"] + minimo * beat)))
+        for l in m["lineas"]:
+            for n in l["notas"]:
+                n["ini"] -= minimo
+            if l.get("corte") is not None:
+                l["corte"] -= minimo
+    return m

@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: []};
+const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: [], yo: null, tramo: null};
 
 function el(tag, props, ...hijos) {
   const e = document.createElement(tag);
@@ -8,10 +8,12 @@ function el(tag, props, ...hijos) {
   for (const h of hijos) e.append(h);
   return e;
 }
+class ErrorApi extends Error { constructor(m, c) { super(m); this.codigo = c; } }
 async function api(ruta, datos) {
-  const r = await fetch(ruta, datos ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(datos)} : undefined);
+  const r = await fetch(ruta, datos !== undefined ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(datos)} : undefined);
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || ("Error " + r.status));
+  if (r.status === 401 && !ruta.startsWith("/api/auth/")) { mostrarAcceso(); throw new ErrorApi("Sesión caducada", 401); }
+  if (!r.ok) throw new ErrorApi(d.error || ("Error " + r.status), r.status);
   return d;
 }
 
@@ -253,7 +255,7 @@ document.addEventListener("keydown", (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardar(); return; }
   const campo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox";
-  if (campo || !S.modelo) return;
+  if (campo || !S.modelo || $("vista-editor").hidden) return;
   const v = $("video");
   if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); deshacer(); return; }
   if (e.key === " ") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
@@ -269,4 +271,215 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-cargarLista().catch((e) => { $("vacio").textContent = "No puedo leer las canciones: " + e.message; });
+
+// ---------- Reconocer de nuevo un tramo ----------
+function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
+$("t-ini").onclick = () => { $("t-ini-v").value = tiempoVideo(); };
+$("t-fin").onclick = () => { $("t-fin-v").value = tiempoVideo(); };
+$("t-ir").onclick = async () => {
+  const ini = parseFloat($("t-ini-v").value), fin = parseFloat($("t-fin-v").value);
+  if (!(fin > ini)) { $("t-estado").textContent = "Marca un inicio y un fin (el fin debe ser mayor)."; return; }
+  if (S.sucio && !confirm("Tienes cambios sin guardar. Se aplicarán sobre ellos, pero guarda antes si quieres poder volver atrás. ¿Seguir?")) return;
+  try {
+    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value});
+    S.tramo = {id: r.id, nombre: S.nombre, ini, fin};
+    $("t-resultado").hidden = true; $("t-ir").disabled = true;
+    $("t-estado").textContent = "En cola…";
+    vigilarTramo();
+  } catch (e) { $("t-estado").textContent = e.message; }
+};
+async function vigilarTramo() {
+  if (!S.tramo) return;
+  const t = (await api("/api/trabajos")).find((x) => x.id === S.tramo.id);
+  if (!t) return;
+  $("t-estado").textContent = t.estado + (t.progreso ? " — " + t.progreso : "");
+  if (t.estado === "en curso" || t.estado === "en cola") { setTimeout(vigilarTramo, 3000); return; }
+  $("t-ir").disabled = false;
+  if (t.estado !== "hecho" || !t.resultado) return;
+  const res = t.resultado;
+  S.tramo.resultado = res;
+  $("t-resultado").hidden = !res.lineas.length;
+  $("t-resumen").textContent = res.lineas.length ? res.lineas.length + " frases nuevas encontradas entre " + reloj(res.ini) + " y " + reloj(res.fin) : "";
+  const ol = $("t-frases");
+  ol.replaceChildren();
+  res.lineas.forEach((l) => ol.append(el("li", {textContent: reloj(t0(l)) + "  " + textoLinea(l)})));
+}
+$("t-aplicar").onclick = () => {
+  const r = S.tramo && S.tramo.resultado;
+  if (!r || S.tramo.nombre !== S.nombre) { alert("El resultado es de otra canción."); return; }
+  antesDeCambiar();
+  const quita = S.modelo.lineas.filter((l) => { const m = (t0(l) + t1(l)) / 2; return m >= r.ini && m <= r.fin; });
+  const cuenta = {};
+  quita.forEach((l) => { cuenta[l.voz] = (cuenta[l.voz] || 0) + 1; });
+  const voz = +(Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0] || 1);
+  S.modelo.lineas = S.modelo.lineas.filter((l) => !quita.includes(l)).concat(r.lineas.map((l) => Object.assign(l, {voz: S.modelo.cantantes ? voz : 1})));
+  S.modelo.lineas.sort((a, b) => t0(a) - t0(b));
+  pintarLineas();
+  $("t-resultado").hidden = true; S.tramo.resultado = null;
+  $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + ". Revisa el texto y guarda (Ctrl+Z deshace).";
+};
+
+// ---------- Vistas y acceso ----------
+function vista(nombre) {
+  document.querySelectorAll(".vista").forEach((v) => { v.hidden = v.id !== "vista-" + nombre; });
+  document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === nombre));
+  if (nombre === "descargas") { pintarTrabajos(); }
+  if (nombre === "ajustes") cargarAjustes();
+  if (nombre !== "editor") $("video").pause();
+}
+document.querySelectorAll("#barra-sup nav button").forEach((b) => { b.onclick = () => vista(b.dataset.vista); });
+
+const AUTH = {modo: "acceso", token2fa: null};
+function modoAuth(modo, msg) {
+  AUTH.modo = modo;
+  $("auth-msg").textContent = msg || "";
+  $("auth-correo-b").hidden = ["restablecer", "verificar", "2fa"].includes(modo);
+  $("auth-clave-b").hidden = ["olvide", "reenviar", "verificar", "2fa"].includes(modo);
+  $("auth-codigo-b").hidden = modo !== "2fa";
+  $("auth-clave").autocomplete = modo === "registro" || modo === "restablecer" ? "new-password" : "current-password";
+  $("auth-clave").previousSibling.textContent = modo === "restablecer" ? "Nueva contraseña " : "Contraseña ";
+  $("auth-enviar").textContent = {acceso: "Entrar", registro: "Crear cuenta", olvide: "Enviar enlace", reenviar: "Reenviar", restablecer: "Cambiar contraseña", "2fa": "Verificar", verificar: "Continuar"}[modo];
+  $("auth-enviar").hidden = modo === "verificar";
+}
+function mostrarAcceso() { $("app").hidden = true; $("auth").hidden = false; if (!["registro", "restablecer", "verificar"].includes(AUTH.modo)) modoAuth("acceso", $("auth-msg").textContent); }
+$("auth-modo-registro").onclick = (e) => { e.preventDefault(); modoAuth(AUTH.modo === "registro" ? "acceso" : "registro"); };
+$("auth-modo-olvide").onclick = (e) => { e.preventDefault(); modoAuth("olvide"); };
+$("auth-modo-reenviar").onclick = (e) => { e.preventDefault(); modoAuth("reenviar"); };
+$("auth-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const correo = $("auth-correo").value.trim(), clave = $("auth-clave").value;
+  try {
+    if (AUTH.modo === "acceso") {
+      const r = await api("/api/auth/acceso", {correo, clave});
+      if (r.requires2fa) { AUTH.token2fa = r.tokenTemporal; modoAuth("2fa", "Introduce el código de tu app autenticadora."); return; }
+      await entrar();
+    } else if (AUTH.modo === "2fa") {
+      await api("/api/auth/acceso2fa", {token: AUTH.token2fa, codigo: $("auth-codigo").value});
+      await entrar();
+    } else if (AUTH.modo === "registro") {
+      const r = await api("/api/auth/registro", {correo, clave});
+      modoAuth("acceso", r.mensaje);
+    } else if (AUTH.modo === "olvide") {
+      await api("/api/auth/olvide", {correo});
+      modoAuth("acceso", "Si la cuenta existe, te hemos enviado un enlace para cambiar la contraseña.");
+    } else if (AUTH.modo === "reenviar") {
+      await api("/api/auth/reenviar", {correo});
+      modoAuth("acceso", "Si la cuenta existe y no está verificada, te hemos reenviado el enlace.");
+    } else if (AUTH.modo === "restablecer") {
+      await api("/api/auth/restablecer", {token: AUTH.token, nueva: clave});
+      history.replaceState(null, "", location.pathname);
+      modoAuth("acceso", "Contraseña cambiada. Ya puedes entrar.");
+    }
+  } catch (err) { $("auth-msg").textContent = err.message; }
+};
+$("salir").onclick = async () => { await api("/api/auth/salir", {}).catch(() => {}); location.reload(); };
+
+async function entrar() {
+  S.yo = await api("/api/yo");
+  $("auth").hidden = true; $("app").hidden = false;
+  $("quien").textContent = S.yo.correo;
+  vista("editor");
+  cargarLista().catch((e) => { $("vacio").textContent = "No puedo leer las canciones: " + e.message; });
+  sondearTrabajos();
+}
+
+// ---------- Descargas y trabajos ----------
+$("d-ir").onclick = async () => {
+  try {
+    await api("/api/trabajos/descargar", {url: $("d-url").value, modo: $("d-modo").value});
+    $("d-url").value = ""; $("d-msg").textContent = "En cola. Puedes seguir usando el editor.";
+    pintarTrabajos();
+  } catch (e) { $("d-msg").textContent = e.message; }
+};
+async function pintarTrabajos() {
+  const ts = await api("/api/trabajos");
+  const activos = ts.filter((t) => t.estado === "en cola" || t.estado === "en curso").length;
+  $("n-trabajos").hidden = !activos; $("n-trabajos").textContent = activos;
+  const tb = document.querySelector("#trabajos tbody");
+  tb.replaceChildren();
+  for (const t of ts) {
+    const b = t.estado === "en cola" || t.estado === "en curso" ? el("button", {textContent: "Cancelar"}) : null;
+    if (b) b.onclick = async () => { await api("/api/trabajos/cancelar", {id: t.id}); pintarTrabajos(); };
+    tb.append(el("tr", {className: "e-" + t.estado.replace(" ", "")}, el("td", {textContent: t.titulo}), el("td", {textContent: t.estado}), el("td", {textContent: t.progreso || ""}), el("td", {}, b || "")));
+  }
+}
+async function sondearTrabajos() {
+  try { if (!$("app").hidden) await pintarTrabajos(); } catch (e) { /* sin sesión */ }
+  setTimeout(sondearTrabajos, 4000);
+}
+
+// ---------- Ajustes ----------
+async function cargarAjustes() {
+  const d = await api("/api/ajustes");
+  const a = d.ajustes;
+  $("a-descargas").value = a.descargas; $("a-canciones").value = a.canciones;
+  $("a-procesar").checked = a.procesar; $("a-idioma").value = a.idioma; $("a-modelo").value = a.modelo; $("a-quitar").checked = a.quitar_de_lista;
+  const h = d.herramientas;
+  $("h-estado").textContent = h.listo ? "instaladas ✓" + (h.externo ? " (entorno externo)" : "") : "no instaladas";
+  $("h-instalar").hidden = h.listo;
+  $("h-nota").textContent = h.listo ? "" : "La instalación descarga varios GB y puede tardar bastante (20–60 min). Sigue el progreso en Descargas → Trabajos.";
+  const y = d.youtube;
+  $("y-estado").textContent = !y.credenciales ? "sin credenciales" : (y.autorizado ? "autorizado ✓" : "credenciales cargadas, falta autorizar");
+  $("c-correo").textContent = S.yo.correo;
+  $("c-2fa-estado").textContent = S.yo.totp ? "Activada ✓" : "Desactivada";
+  $("c-2fa-activar").hidden = S.yo.totp; $("c-2fa-quitar").hidden = !S.yo.totp;
+  $("c-2fa-codigo").hidden = S.yo.totp && false;
+  $("admin").hidden = !d.admin;
+  if (d.admin) { $("ad-registro").checked = d.admin.registro_abierto; $("ad-usuarios").textContent = d.admin.usuarios.join(", "); }
+}
+$("a-guardar").onclick = async () => {
+  try {
+    await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked,
+      idioma: $("a-idioma").value, modelo: $("a-modelo").value, quitar_de_lista: $("a-quitar").checked});
+    $("a-msg").textContent = "Guardado ✓"; cargarLista();
+  } catch (e) { $("a-msg").textContent = e.message; }
+};
+$("h-instalar").onclick = async () => {
+  try { await api("/api/herramientas/instalar", {}); $("h-nota").textContent = "Instalación en cola: mira Descargas → Trabajos."; } catch (e) { $("h-nota").textContent = e.message; }
+};
+async function accionYT(ruta, datos) {
+  try { const r = await api(ruta, datos); return r; } catch (e) { alert(e.message); return null; }
+}
+$("y-subir").onclick = async () => {
+  const f = $("y-fichero").files[0];
+  if (!f) { alert("Elige primero el fichero JSON."); return; }
+  if (await accionYT("/api/youtube/credenciales", {json: await f.text()})) cargarAjustes();
+};
+$("y-enlace").onclick = async () => {
+  const r = await accionYT("/api/youtube/enlace", {});
+  if (!r) return;
+  const caja = $("y-enlace-v");
+  caja.hidden = false; caja.replaceChildren(el("a", {href: r.enlace, target: "_blank", rel: "noopener", textContent: "Abrir la autorización de Google"}));
+};
+$("y-canjear").onclick = async () => { if (await accionYT("/api/youtube/canjear", {entrada: $("y-pegar").value})) { $("y-pegar").value = ""; cargarAjustes(); } };
+$("y-quitar").onclick = async () => { if (confirm("¿Quitar las credenciales y la autorización de YouTube de este servidor?") && await accionYT("/api/youtube/quitar", {})) cargarAjustes(); };
+$("c-cambiar").onclick = async () => {
+  try { await api("/api/auth/cambiar", {actual: $("c-actual").value, nueva: $("c-nueva").value}); $("c-msg").textContent = "Contraseña cambiada ✓"; $("c-actual").value = $("c-nueva").value = ""; } catch (e) { $("c-msg").textContent = e.message; }
+};
+$("c-2fa-activar").onclick = async () => {
+  try {
+    const r = await api("/api/2fa/preparar", {});
+    $("c-qr").innerHTML = r.qr_svg; $("c-secreto").textContent = r.secreto; $("c-2fa-pasos").hidden = false; $("c-2fa-ok").hidden = false; $("c-2fa-activar").hidden = true;
+  } catch (e) { $("c-msg").textContent = e.message; }
+};
+$("c-2fa-ok").onclick = async () => {
+  try { await api("/api/2fa/confirmar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = true; $("c-2fa-pasos").hidden = true; $("c-2fa-ok").hidden = true; $("c-msg").textContent = "Verificación en dos pasos activada ✓"; cargarAjustes(); } catch (e) { $("c-msg").textContent = e.message; }
+};
+$("c-2fa-quitar").onclick = async () => {
+  try { await api("/api/2fa/quitar", {codigo: $("c-2fa-codigo").value}); S.yo.totp = false; $("c-msg").textContent = "Desactivada"; cargarAjustes(); } catch (e) { $("c-msg").textContent = e.message; }
+};
+$("ad-registro").onchange = async () => { try { await api("/api/admin/registro", {abierto: $("ad-registro").checked}); } catch (e) { alert(e.message); } };
+
+// ---------- Arranque ----------
+(async function () {
+  const p = new URLSearchParams(location.search);
+  const info = await fetch("/api/auth/info").then((r) => r.json()).catch(() => ({}));
+  if (p.get("action") === "verify") {
+    modoAuth("verificar", "Verificando tu cuenta…");
+    $("auth").hidden = false;
+    try { await api("/api/auth/verificar", {token: p.get("token")}); history.replaceState(null, "", location.pathname); modoAuth("acceso", "Cuenta verificada ✓. Ya puedes entrar."); } catch (e) { modoAuth("acceso", e.message); }
+    return;
+  }
+  if (p.get("action") === "reset") { AUTH.token = p.get("token"); $("auth").hidden = false; modoAuth("restablecer", "Escribe tu nueva contraseña."); return; }
+  try { await entrar(); } catch (e) { $("auth").hidden = false; modoAuth(info.hay_usuarios === false ? "registro" : "acceso", info.hay_usuarios === false ? "Primera vez: crea la cuenta de administrador." : ""); }
+})();

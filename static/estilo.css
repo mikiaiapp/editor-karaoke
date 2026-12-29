@@ -2,9 +2,10 @@
 --v1:#2f6fed;--v2:#e0457b;--v3:#8a4fd6;--activa:#fff6d6}
 @media (prefers-color-scheme:dark){:root{--fondo:#12161d;--panel:#1b212b;--texto:#e8ecf3;--suave:#98a2b6;--borde:#2c3442;--acento:#6c9bff;--activa:#3a3517}}
 *{box-sizing:border-box}
-body{margin:0;display:flex;height:100vh;background:var(--fondo);color:var(--texto);font:15px/1.4 system-ui,sans-serif}
+body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100vh}
 #lateral{width:290px;flex:none;border-right:1px solid var(--borde);background:var(--panel);display:flex;flex-direction:column}
-#lateral h1{font-size:17px;margin:14px 14px 8px}
+#lateral{padding-top:10px}
 #buscar{margin:0 14px 10px;padding:8px;border:1px solid var(--borde);border-radius:8px;background:var(--fondo);color:inherit}
 #canciones{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
 #canciones li{padding:8px 14px;cursor:pointer;border-top:1px solid var(--borde);font-size:14px}
@@ -52,4 +53,41 @@ button.principal{background:var(--acento);border-color:var(--acento);color:#fff}
 .voces button.on{opacity:1;color:#fff}
 .voces .b1.on{background:var(--v1);border-color:var(--v1)}.voces .b2.on{background:var(--v2);border-color:var(--v2)}.voces .b3.on{background:var(--v3);border-color:var(--v3)}
 .sin-duo .voces{display:none}
-@media (max-width:820px){body{flex-direction:column;height:auto}#lateral{width:auto;max-height:220px}#reproductor{grid-template-columns:1fr}}
+
+
+#barra-sup{display:flex;gap:14px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--borde)}
+#barra-sup nav{display:flex;gap:6px}
+#barra-sup nav button.activa{background:var(--acento);border-color:var(--acento);color:#fff}
+#quien{color:var(--suave);font-size:13px}
+.vista{flex:1;min-height:0}
+#vista-editor:not([hidden]){display:flex}
+.pagina{overflow:auto;padding:14px;max-width:960px;width:100%;margin:0 auto}
+.caja{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.caja h2{font-size:16px;margin:0 0 6px}
+.caja summary{cursor:pointer;font-weight:600}
+.nota{color:var(--suave);font-size:13px;margin:6px 0}
+.nota code,code{background:var(--fondo);padding:1px 5px;border-radius:4px}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.fila input,.fila select,.campo input,#auth input{padding:7px 9px;border:1px solid var(--borde);border-radius:8px;background:var(--fondo);color:inherit;font:inherit}
+.campo{display:block;margin:10px 0;font-weight:600}
+.campo small{display:block;font-weight:400;color:var(--suave)}
+.campo input{width:100%;margin-top:4px}
+.check{display:flex;gap:6px;align-items:center;margin:6px 0}
+#trabajos{width:100%;border-collapse:collapse;font-size:13.5px}
+#trabajos th,#trabajos td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--borde);vertical-align:top}
+#trabajos .e-error td:nth-child(2){color:#c0392b;font-weight:600}
+#trabajos .e-hecho td:nth-child(2){color:#1e8449}
+#trabajos .e-encurso td:nth-child(2){color:var(--acento)}
+.insignia{font-size:11px;background:var(--acento);color:#fff;border-radius:8px;padding:1px 6px}
+#auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.tarjeta{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:22px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}
+.tarjeta h1{margin:0;font-size:20px}
+.tarjeta label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--suave)}
+.tarjeta input{font-size:15px;color:var(--texto)}
+.msg{min-height:1.2em;margin:0;color:var(--acento);font-size:13.5px}
+.enlaces{font-size:13px;margin:0;color:var(--suave)}
+.enlaces a{color:var(--acento)}
+.previa{padding-left:22px;font-size:13.5px;margin:6px 0}
+#c-qr svg{width:180px;height:180px;background:#fff;padding:6px;border-radius:8px}
+.espacio{flex:1}
+@media (max-width:820px){#vista-editor:not([hidden]){flex-direction:column;overflow:auto}#lateral{width:auto;max-height:180px;flex:none}#reproductor{grid-template-columns:1fr}.vista{overflow:auto}}

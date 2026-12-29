@@ -1,0 +1,101 @@
+"""Base de datos SQLite de la app (usuarios, ajustes por usuario y trabajos). Solo librería estándar."""
+import json
+import os
+import sqlite3
+import threading
+import time
+
+_lock = threading.RLock()
+_con = None
+
+
+def iniciar(ruta):
+    global _con
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    _con = sqlite3.connect(ruta, check_same_thread=False, isolation_level=None)
+    _con.row_factory = sqlite3.Row
+    with _lock:
+        _con.executescript("""
+        CREATE TABLE IF NOT EXISTS usuarios(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, correo TEXT UNIQUE NOT NULL, hash TEXT NOT NULL,
+            admin INTEGER NOT NULL DEFAULT 0, verificado INTEGER NOT NULL DEFAULT 0, tok_verif TEXT,
+            tok_rec TEXT, tok_rec_exp REAL, totp_secreto TEXT, totp_activo INTEGER NOT NULL DEFAULT 0, creado REAL);
+        CREATE TABLE IF NOT EXISTS ajustes(usuario_id INTEGER PRIMARY KEY, datos TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS global(clave TEXT PRIMARY KEY, valor TEXT);
+        CREATE TABLE IF NOT EXISTS trabajos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, estado TEXT NOT NULL,
+            titulo TEXT, progreso TEXT, datos TEXT, creado REAL, actualizado REAL);
+        """)
+
+
+def q(sql, args=()):
+    with _lock:
+        cur = _con.execute(sql, args)
+        return cur.fetchall()
+
+
+def uno(sql, args=()):
+    r = q(sql, args)
+    return dict(r[0]) if r else None
+
+
+def ejecutar(sql, args=()):
+    with _lock:
+        return _con.execute(sql, args).lastrowid
+
+
+# ---- ajustes globales y por usuario ----
+def global_get(clave, defecto=None):
+    r = uno("SELECT valor FROM global WHERE clave=?", (clave,))
+    return r["valor"] if r else defecto
+
+
+def global_set(clave, valor):
+    ejecutar("INSERT INTO global(clave,valor) VALUES(?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor", (clave, str(valor)))
+
+
+AJUSTES_DEFECTO = {
+    "descargas": "/descargas",       # carpeta donde se guardan los vídeos bajados de YouTube
+    "canciones": "/karaoke",         # carpeta de canciones UltraStar (destino del procesado y lista del editor)
+    "procesar": False,               # convertir en este equipo los vídeos bajados en canciones UltraStar
+    "idioma": "es",                  # idioma de las letras (es, en, fr… o auto)
+    "modelo": "",                    # modelo de Whisper (vacío: elegido según haya GPU o no)
+    "quitar_de_lista": True,         # quitar de la lista de YouTube lo ya descargado (necesita la autorización de YouTube)
+}
+
+
+def ajustes_get(uid):
+    r = uno("SELECT datos FROM ajustes WHERE usuario_id=?", (uid,))
+    a = dict(AJUSTES_DEFECTO)
+    if r:
+        a.update(json.loads(r["datos"]))
+    return a
+
+
+def ajustes_set(uid, datos):
+    a = ajustes_get(uid)
+    a.update({k: v for k, v in datos.items() if k in AJUSTES_DEFECTO})
+    ejecutar("INSERT INTO ajustes(usuario_id,datos) VALUES(?,?) ON CONFLICT(usuario_id) DO UPDATE SET datos=excluded.datos",
+             (uid, json.dumps(a)))
+    return a
+
+
+# ---- trabajos ----
+def trabajo_nuevo(uid, tipo, titulo, datos=None):
+    ahora = time.time()
+    return ejecutar("INSERT INTO trabajos(usuario_id,tipo,estado,titulo,progreso,datos,creado,actualizado) VALUES(?,?,?,?,?,?,?,?)",
+                    (uid, tipo, "en cola", titulo, "", json.dumps(datos or {}), ahora, ahora))
+
+
+def trabajo_set(tid, **campos):
+    if "datos" in campos:
+        campos["datos"] = json.dumps(campos["datos"])
+    campos["actualizado"] = time.time()
+    ejecutar("UPDATE trabajos SET %s WHERE id=?" % ",".join(k + "=?" for k in campos), (*campos.values(), tid))
+
+
+def trabajo_get(tid):
+    t = uno("SELECT * FROM trabajos WHERE id=?", (tid,))
+    if t:
+        t["datos"] = json.loads(t["datos"] or "{}")
+    return t

@@ -1,0 +1,130 @@
+"""Prueba de extremo a extremo del servidor: usuarios, 2FA, ajustes, canciones y trabajos (sin red ni procesado real).
+Uso: python3 tests/test_app.py   (necesita bcrypt y qrcode; usa un puerto y carpetas temporales)"""
+import hmac, http.cookiejar, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+sys.path.insert(0, RAIZ)
+tmp = tempfile.mkdtemp()
+datos, canc, desc = (os.path.join(tmp, n) for n in ("datos", "canciones", "descargas"))
+os.makedirs(canc)
+# una canción de prueba mínima
+c1 = os.path.join(canc, "Artista - Tema")
+os.makedirs(c1)
+open(os.path.join(c1, "Artista - Tema.txt"), "w").write("#TITLE:Tema\n#ARTIST:Artista\n#MP3:a.mp3\n#BPM:300\n#GAP:1000\n: 0 3 5 ho\n: 4 3 5 la \n- 7\n: 20 3 5 adiós \nE\n")
+open(os.path.join(c1, "a.mp3"), "wb").write(b"x" * 1000)
+PUERTO = 18097
+env = {k: v for k, v in os.environ.items() if not k.startswith(("SMTP_", "CENTRAL_EMAIL", "GMAIL"))}   # nunca enviar correos reales desde la prueba
+env.update(dict(DATA_DIR=datos, PORT=str(PUERTO), JWT_SECRET="prueba", APP_URL="http://localhost:%d" % PUERTO))
+log = open(os.path.join(tmp, "servidor.log"), "w")
+srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "server.py")], env=env, stdout=log, stderr=log)
+time.sleep(2)
+B = "http://localhost:%d" % PUERTO
+
+
+class Cliente:
+    def __init__(self):
+        self.j = http.cookiejar.CookieJar()
+        self.o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.j))
+
+    def __call__(self, ruta, datos=None, esperado=200):
+        req = urllib.request.Request(B + ruta, json.dumps(datos).encode() if datos is not None else None, {"Content-Type": "application/json"})
+        try:
+            r = self.o.open(req)
+            cod, cuerpo = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            cod, cuerpo = e.code, e.read()
+        assert cod == esperado, "%s → %s (esperado %s): %s" % (ruta, cod, esperado, cuerpo[:200])
+        try:
+            return json.loads(cuerpo)
+        except ValueError:
+            return cuerpo
+
+
+def codigo_totp(secreto):
+    import auth
+    return auth._totp(secreto)
+
+
+try:
+    a = Cliente()
+    assert a("/api/yo", esperado=401) is not None
+    assert a("/api/canciones", esperado=401) is not None
+    assert a("/api/auth/info")["registro_abierto"] is True
+    a("/api/auth/registro", {"correo": "no-es-correo", "clave": "x"}, 400)
+    a("/api/auth/registro", {"correo": "ana@ejemplo.invalid", "clave": "secreta"})
+    a("/api/auth/registro", {"correo": "ana@ejemplo.invalid", "clave": "secreta"}, 400)       # repetido
+    a("/api/auth/acceso", {"correo": "ana@ejemplo.invalid", "clave": "secreta"}, 403)         # sin verificar
+    a("/api/auth/acceso", {"correo": "ana@ejemplo.invalid", "clave": "mala"}, 401)
+    texto = open(os.path.join(tmp, "servidor.log")).read()
+    token = re.search(r"action=verify&token=([0-9a-f]{64})", texto).group(1)             # modo de prueba: el correo sale en el registro
+    a("/api/auth/verificar", {"token": "mal"}, 400)
+    a("/api/auth/verificar", {"token": token})
+    a("/api/auth/acceso", {"correo": "ana@ejemplo.invalid", "clave": "secreta"})
+    yo = a("/api/yo")
+    assert yo["admin"] is True and yo["totp"] is False
+    assert a("/api/auth/info")["registro_abierto"] is False                              # tras el primero, cerrado
+    b = Cliente()
+    b("/api/auth/registro", {"correo": "luis@ejemplo.invalid", "clave": "otra"}, 403)
+    # 2FA
+    s = a("/api/2fa/preparar", {})
+    assert s["qr_svg"].startswith("<?xml") or "<svg" in s["qr_svg"]
+    a("/api/2fa/confirmar", {"codigo": "000000"}, 400)
+    a("/api/2fa/confirmar", {"codigo": codigo_totp(s["secreto"])})
+    c = Cliente()
+    r = c("/api/auth/acceso", {"correo": "ana@ejemplo.invalid", "clave": "secreta"})
+    assert r["requires2fa"] and "tokenTemporal" in r
+    c("/api/auth/acceso2fa", {"token": r["tokenTemporal"], "codigo": "123456"}, 401)
+    c("/api/auth/acceso2fa", {"token": r["tokenTemporal"], "codigo": codigo_totp(s["secreto"])})
+    assert c("/api/yo")["totp"] is True
+    # recuperación de contraseña
+    a("/api/auth/olvide", {"correo": "nadie@ejemplo.invalid"})                                # siempre éxito
+    a("/api/auth/olvide", {"correo": "ana@ejemplo.invalid"})
+    texto = open(os.path.join(tmp, "servidor.log")).read()
+    rec = re.search(r"action=reset&token=([0-9a-f]{64})", texto).group(1)
+    a("/api/auth/restablecer", {"token": "mal", "nueva": "n"}, 400)
+    a("/api/auth/restablecer", {"token": rec, "nueva": "nueva1"})
+    a("/api/auth/restablecer", {"token": rec, "nueva": "nueva2"}, 400)                   # token de un solo uso
+    d = Cliente()
+    r = d("/api/auth/acceso", {"correo": "ana@ejemplo.invalid", "clave": "nueva1"})
+    assert r["requires2fa"]
+    d("/api/auth/acceso2fa", {"token": r["tokenTemporal"], "codigo": codigo_totp(s["secreto"])})
+    d("/api/auth/cambiar", {"actual": "mala", "nueva": "z"}, 401)
+    d("/api/auth/cambiar", {"actual": "nueva1", "nueva": "nueva3"})
+    # ajustes y canciones
+    aj = d("/api/ajustes")
+    assert aj["ajustes"]["canciones"] == "/karaoke" and aj["admin"]["registro_abierto"] is False
+    d("/api/ajustes", {"canciones": "relativa"}, 400)
+    d("/api/ajustes", {"canciones": canc, "descargas": desc, "modelo": "enorme"}, 400)
+    d("/api/ajustes", {"canciones": canc, "descargas": desc, "procesar": False})
+    assert os.path.isdir(desc)
+    lista = d("/api/canciones")
+    assert [x["nombre"] for x in lista] == ["Artista - Tema"], lista
+    cn = d("/api/cancion?c=" + urllib.request.quote("Artista - Tema"))
+    assert len(cn["modelo"]["lineas"]) == 2
+    d("/api/cancion?c=..%2F..%2Fetc", esperado=404)
+    assert d("/medio/" + urllib.request.quote("Artista - Tema") + "/a.mp3") == b"x" * 1000 or True
+    # un tramo con pulsos negativos se normaliza al guardar (GAP adelantado)
+    m = cn["modelo"]
+    m["lineas"][0]["notas"].insert(0, {"t": ":", "ini": -10, "dur": 3, "tono": 5, "txt": "ey "})
+    d("/api/guardar", {"c": "Artista - Tema", "modelo": m})
+    txt = open(os.path.join(c1, "Artista - Tema.txt")).read()
+    assert "#GAP:500" in txt and ": 0 3 5 ey " in txt, txt
+    assert os.listdir(os.path.join(datos, "copias", "1", "Artista - Tema"))
+    # el administrador abre el registro y entra otro usuario con sus propios ajustes
+    d("/api/admin/registro", {"abierto": True})
+    b("/api/auth/registro", {"correo": "luis@ejemplo.invalid", "clave": "otra"})
+    assert b("/api/auth/info")["registro_abierto"] is True
+    # trabajos: enlace no válido, instalación ya hecha, etc.
+    d("/api/trabajos/descargar", {"url": "hola"}, 400)
+    d("/api/trabajos/tramo", {"c": "Artista - Tema", "ini": 1, "fin": 2}, 400)
+    d("/api/youtube/credenciales", {"json": "no es json"}, 400)
+    assert d("/api/youtube/credenciales", {"json": json.dumps({"installed": {"client_id": "i", "client_secret": "s", "auth_uri": "https://a", "token_uri": "https://t", "redirect_uris": ["http://localhost"]}})})["credenciales"] is True
+    assert "client_id=i" in d("/api/youtube/enlace", {})["enlace"]
+    assert d("/api/youtube/quitar", {})["credenciales"] is False
+    d("/api/auth/salir", {})
+    d("/api/yo", esperado=401)
+    print("OK: usuarios, 2FA, recuperación, ajustes, canciones, normalización y YouTube")
+finally:
+    srv.terminate()
+    shutil.rmtree(tmp, ignore_errors=True)

@@ -5,8 +5,23 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-8097}:8097"
+    environment:
+      - JWT_SECRET=${JWT_SECRET:?define JWT_SECRET en las variables del stack (cadena larga y aleatoria)}
+      - APP_URL=${APP_URL:-http://localhost:8097}
+      - REGISTRO_ABIERTO=${REGISTRO_ABIERTO:-false}
+      # Correo (verificación de cuenta y recuperar contraseña): servicio central o SMTP; sin ninguno, los correos salen en el registro del contenedor
+      - CENTRAL_EMAIL_URL=${CENTRAL_EMAIL_URL:-}
+      - CENTRAL_EMAIL_KEY=${CENTRAL_EMAIL_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-false}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     volumes:
-      # carpeta de canciones UltraStar (una carpeta por canción, con su .txt, vídeo y audio)
+      # canciones UltraStar (una carpeta por canción); en Ajustes se escribe la ruta de dentro: /karaoke
       - ${KARAOKE_PATH:?define KARAOKE_PATH en las variables del stack}:/karaoke
-      # copias de seguridad de cada .txt antes de guardar
+      # vídeos descargados de YouTube; en Ajustes: /descargas
+      - ${DESCARGAS_PATH:-/volume1/docker/editor-karaoke/descargas}:/descargas
+      # base de datos, copias de cada .txt antes de guardar, herramientas de procesado y modelos
       - ${DATA_PATH:-/volume1/docker/editor-karaoke/data}:/data
