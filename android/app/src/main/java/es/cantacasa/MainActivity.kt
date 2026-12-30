@@ -30,6 +30,8 @@ private const val DICTATE = 7
 
 class MainActivity : Activity() {
     private var songs = emptyList<SongEntry>()
+    /** 0 todas, 1 solo simples, 2 solo dúos. */
+    private var kind = 0
     private var shown = emptyList<SongEntry>()
     private var scanning = false
     private var letter = ""
@@ -152,6 +154,20 @@ class MainActivity : Activity() {
                 }.showWithKeys()
         }
         filters.addView(news, LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(8) })
+        val kindButton = button("Simples y dúos") {}
+        kindButton.setOnClickListener {
+            val options = arrayOf("Todas (simples y dúos)", "🎤 Solo simples", "👥 Solo dúos")
+            AlertDialog.Builder(this)
+                .setTitle("Tipo de canción")
+                .setItems(options) { _, i ->
+                    kind = i
+                    kindButton.text = if (i == 0) "Simples y dúos" else options[i]
+                    kindButton.setTextColor(if (i == 0) Color.WHITE else YELLOW)
+                    artist = null
+                    filter()
+                }.showWithKeys()
+        }
+        filters.addView(kindButton, LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(8) })
         val lists = button("📋 Listas") {}
         lists.setOnClickListener {
             AlertDialog.Builder(this)
@@ -390,14 +406,16 @@ class MainActivity : Activity() {
             words.all { text.contains(it, ignoreCase = true) } &&
                 (letter.isEmpty() || initial(if (byTitle && !artistView) s.title else s.artist) == letter)
         }
-        if (byTitle) shown = shown.sortedBy { it.title.lowercase() }
+        if (byTitle) shown = shown.sortedBy { sortKey(it.title) }
         if (newDays > 0) {
             val since = System.currentTimeMillis() - newDays * 24L * 3600 * 1000
             shown = shown.filter { it.added > since }.sortedByDescending { it.added }
         }
+        if (kind == 1) shown = shown.filter { !it.duet }
+        if (kind == 2) shown = shown.filter { it.duet }
         if (songList > 0)
             shown = songList(shown, songList, favorites(), History.all(this).groupingBy { it.path }.eachCount())
-        artist?.let { name -> shown = shown.filter { artistKey(it.artist) == artistKey(name) }.sortedBy { it.title.lowercase() } }
+        artist?.let { name -> shown = shown.filter { artistKey(it.artist) == artistKey(name) }.sortedBy { sortKey(it.title) } }
         if (showingArtists()) {
             artists = byArtist(shown)
             list.adapter = SongGrid(this, artists.map { (name, songs) ->

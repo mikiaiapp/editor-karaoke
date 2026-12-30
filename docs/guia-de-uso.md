@@ -17,13 +17,14 @@ flowchart LR
 
 ### Elegir canción
 - Verás una **cuadrícula de carátulas** (igual que en la app de la tele). Arriba, el buscador: escribe un **artista, título, género, idioma o año**.
-- Botones: **Orden** (por artista o título), **👤 Artistas** (agrupa por cantante), **Novedades** (último día, semana o mes), **📋 Listas** (favoritas, más cantadas, sin probar, Navidad, infantiles, años 80/90…), **🎲 Al azar**, **🎉 Fiesta** y **🔄** (buscar canciones nuevas).
+- Botones: **Orden** (por artista o título, sin distinguir mayúsculas ni acentos), **👤 Artistas** (agrupa por cantante), **Novedades** (último día, semana o mes), **Simples y dúos** (filtra por tipo), **📋 Listas** (favoritas, más cantadas, sin probar, Navidad, infantiles, años 80/90…), **🎲 Al azar**, **🎉 Fiesta** y **🔄** (buscar canciones nuevas).
 - La **fila de letras** (A–Z) salta directamente a un artista.
 - Marca tus canciones preferidas con la **★** de la carátula.
 - **Clic derecho** (o **pulsación larga** en el móvil) sobre una carátula: **✏️ Editar** la canción o **🗑️ Borrar**. Borrar **no la elimina de verdad**: la mueve a una carpeta `.papelera` dentro de tu biblioteca, por si te arrepientes.
 
 ### Antes de cantar (pantalla previa)
 - **Jugador del micro 1** (y del **micro 2** si la canción es un dúo). Pulsa **➕ Nuevo** para apuntar a alguien. Cada persona guarda sus propias puntuaciones.
+- **Voces del dúo**: con **un micro** puedes cantar **las dos voces**, solo la 1 o solo la 2; con **dos micros**, cada uno una voz (o intercambiadas) o **los dos las dos voces**.
 - **Canción completa o versión corta** (~2 minutos, corta en la pausa más larga).
 - **Voz original** o **solo música** (si la canción tiene pista instrumental: cantas tú sobre la música).
 - **Letra**: completa, **con huecos** (se oculta una sílaba de cada dos) u **oculta** (aparece al pasar; ideal para retos).

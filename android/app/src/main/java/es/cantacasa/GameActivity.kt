@@ -171,11 +171,13 @@ class GameActivity : KeyboardActivity(), Choreographer.FrameCallback {
         val voices = if (count == 2 && !song.isDuet && intent.getBooleanExtra("duet", false)) splitForDuet(song.voices[0])
         else song.voices
         val shift = if (intent.getBooleanExtra("swap", false)) 1 else 0
+        val both = song.isDuet && voices.size > 1 && intent.getBooleanExtra("both", false)
         val players = List(count) { i ->
             val voice = (i + shift) % voices.size
-            val lines = voices[voice].filter { cut == null || it.end <= cut }
+            // «Las dos voces»: cada cantante con las frases de las dos partes juntas (las comunes, una vez)
+            val lines = (if (both) voices.flatten().distinctBy { it.start }.sortedBy { it.start } else voices[voice]).filter { cut == null || it.end <= cut }
             GameView.Player(names[i], lines, if (canRecord) Scorer(lines, tolerance) else null, colors[i], avatar(names[i]),
-                if (song.isDuet) song.singer(voice) else "")
+                if (song.isDuet && !both) song.singer(voice) else "")
         }
         view.song = song
         view.hold = (prefs().getString("latency", "150")!!.toDoubleOrNull() ?: 150.0) + 250

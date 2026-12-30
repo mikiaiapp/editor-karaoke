@@ -25,6 +25,8 @@ class SetupActivity : KeyboardActivity() {
     private var lyrics = 0
     private var duet = false
     private var swap = false
+    /** Dúo con un solo micro: cantar las dos voces. */
+    private var both = false
     private var parts = listOf("Voz 1", "Voz 2")
     private val names = arrayOf("", "")
     /** Adónde debe saltar el foco tras la elección que se está haciendo. */
@@ -185,8 +187,8 @@ class SetupActivity : KeyboardActivity() {
         }
         val turn = if (swap) 1 else 0
         if (song.duet) {
-            val choices = if (count == 1) parts else listOf(0, 1).map { "${names[0]}: ${parts[it]}  ·  ${names[1]}: ${parts[1 - it]}" }
-            row(if (count == 1) "Parte" else "Reparto", "swap", choices, turn, focus) { swap = it == 1 }
+            val choices = if (count == 1) parts + "Las dos voces" else listOf(0, 1).map { "${names[0]}: ${parts[it]}  ·  ${names[1]}: ${parts[1 - it]}" } + "Los dos cantan las dos voces"
+            row(if (count == 1) "Parte" else "Reparto", "swap", choices, if (both) 2 else turn, focus) { swap = it == 1; both = it == 2 }
         }
         options.addView(text("Mantén OK sobre un nombre para cambiar su avatar y color", 12f, Color.LTGRAY))
         row("Canción", "short", listOf("Completa", "Corta"), if (short) 1 else 0, focus) { short = it == 1 }
@@ -216,7 +218,7 @@ class SetupActivity : KeyboardActivity() {
 
     // Del micro A se pasa al B si lo hay; del último, al botón de cantar
     private fun after(mic: Int) =
-        if (mic + 1 < count) "mic${mic + 1}${History.recentPlayers(this).indexOf(names[mic + 1]).coerceAtLeast(0)}" else if (song.duet) "swap${if (swap) 1 else 0}" else "sing"
+        if (mic + 1 < count) "mic${mic + 1}${History.recentPlayers(this).indexOf(names[mic + 1]).coerceAtLeast(0)}" else if (song.duet) "swap${if (both) 2 else if (swap) 1 else 0}" else "sing"
 
     // Se guarda al elegir, aunque luego no se cante
     private fun remember() = prefs().edit().putString("last.a", names[0]).putString("last.b", names[1]).apply()
@@ -250,7 +252,7 @@ class SetupActivity : KeyboardActivity() {
         startActivity(
             Intent(this, GameActivity::class.java).putExtra("path", song.path).putExtra("folder", song.folder)
                 .putExtra("title", "${song.artist} - ${song.title}").putExtra("names", chosen.toTypedArray())
-                .putExtra("short", short).putExtra("own", own).putExtra("lyrics", lyrics).putExtra("duet", duet).putExtra("swap", swap)
+                .putExtra("short", short).putExtra("own", own).putExtra("lyrics", lyrics).putExtra("duet", duet).putExtra("swap", swap).putExtra("both", both && song.duet)
         )
         finish()
     }

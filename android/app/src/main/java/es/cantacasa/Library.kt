@@ -22,8 +22,11 @@ fun join(folder: String, name: String) = if (folder.isEmpty()) name else "$folde
 
 /** Canciones agrupadas por artista, sin distinguir mayúsculas ni tildes, en orden alfabético. */
 fun byArtist(songs: List<SongEntry>): List<Pair<String, List<SongEntry>>> =
-    songs.groupBy { artistKey(it.artist) }.toSortedMap().values
-        .map { group -> group.first().artist.trim() to group.sortedBy { it.title.lowercase() } }
+    songs.groupBy { artistKey(it.artist) }.toSortedMap(compareBy<String> { sortKey(it) }).values
+        .map { group -> group.first().artist.trim() to group.sortedBy { sortKey(it.title) } }
+
+/** Clave de orden alfabético: sin mayúsculas, con las letras acentuadas (y la ñ) como letras normales y sin signos al principio. */
+fun sortKey(text: String) = artistKey(text).trimStart { !it.isLetterOrDigit() }
 
 fun artistKey(name: String) =
     Normalizer.normalize(name.trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
@@ -155,7 +158,7 @@ fun syncSongs(
         o.keys().asSequence().associateWith { o.getLong(it) }
     }.getOrDefault(emptyMap())
     val sorted = songs.map { s -> shared[s.path]?.let { s.copy(added = it) } ?: s }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.toString() })
+        .sortedWith(compareBy<SongEntry> { sortKey(it.toString()) })
     val paths = sorted.mapTo(HashSet()) { it.path }
     return SyncResult(sorted, added.get(), changed.get(), previous.count { it.path !in paths })
 }
