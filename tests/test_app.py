@@ -213,7 +213,9 @@ try:
     os.makedirs(os.path.join(canc, "_cola_edicion"))                                              # «Marcar para editar» desde Android TV
     txt1 = [f for f in os.listdir(c1) if f.endswith(".txt")][0]
     open(os.path.join(canc, "_cola_edicion", "1-1.json"), "w").write(json.dumps({"path": "Artista - Tema/" + txt1, "title": "Tema", "artist": "Artista", "player": "Judit"}))
+    open(os.path.join(canc, "_cola_edicion_2.json"), "w").write(json.dumps({"path": "Dos versiones/Dos versiones.txt", "title": "Dos", "artist": "X", "player": "Mario"}))      # también como fichero suelto
     d("/api/canciones")
+    assert any(x["cancion"] == "Dos versiones" and x["marcada_por"] == "Mario" for x in d("/api/cola")["pendientes"]) and not os.path.exists(os.path.join(canc, "_cola_edicion_2.json"))
     assert any(x["cancion"] == "Artista - Tema" and x["marcada_por"] == "Judit" for x in d("/api/cola")["pendientes"]) and not os.listdir(os.path.join(canc, "_cola_edicion"))
     n0 = len(d("/api/canciones"))
     d("/api/cancion/borrar", {"c": "../x"}, 404)

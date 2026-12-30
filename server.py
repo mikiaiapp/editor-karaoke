@@ -161,13 +161,11 @@ def _publicar_novedades(raiz_, res):
 
 def importar_cola_android(uid, raiz_):
     """La app de Android TV deja un fichero por canción en <canciones>/_cola_edicion/ («Marcar para editar»); se pasan a la cola de edición y se quitan."""
+    pendientes = [os.path.join(raiz_, f) for f in os.listdir(raiz_) if f.startswith("_cola_edicion_") and f.endswith(".json")]
     carpeta = os.path.join(raiz_, "_cola_edicion")
-    if not os.path.isdir(carpeta):
-        return
-    for f in sorted(os.listdir(carpeta)):
-        ruta = os.path.join(carpeta, f)
-        if not f.endswith(".json"):
-            continue
+    if os.path.isdir(carpeta):
+        pendientes += [os.path.join(carpeta, f) for f in sorted(os.listdir(carpeta)) if f.endswith(".json")]
+    for ruta in pendientes:
         try:
             d = json.load(open(ruta, encoding="utf-8"))
             nombre = id_cancion(uid, d.get("path", ""))
@@ -311,16 +309,17 @@ def codec_de(ruta):
     clave = (ruta, os.path.getmtime(ruta), os.path.getsize(ruta))
     if clave not in _codecs:
         try:
-            out = subprocess.run([herramientas.ffmpeg(), "-i", ruta], capture_output=True, text=True, timeout=30).stderr
+            out = subprocess.run([herramientas.ffmpeg(), "-i", ruta], capture_output=True, timeout=30).stderr.decode("utf-8", "replace")
             m = _re.search(r"Video: (\w+)", out)
             _codecs[clave] = m.group(1).lower() if m else ""
         except Exception:
-            _codecs[clave] = ""
+            return ""                                    # no se recuerda un fallo
     return _codecs[clave]
 
 
 def video_reproducible(ruta):
-    return ruta.lower().endswith(VIDEO_DIRECTO) and codec_de(ruta) in ("h264", "vp8", "vp9", "av1")
+    # si no se puede saber el códec de un .mp4/.webm, se da por bueno: solo se convierte lo que se sabe que no vale
+    return ruta.lower().endswith(VIDEO_DIRECTO) and codec_de(ruta) in ("h264", "vp8", "vp9", "av1", "")
 
 
 def hash_video(ruta):
@@ -842,6 +841,9 @@ class Manejador(BaseHTTPRequestHandler):
             datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "ini": ini, "fin": fin, "rapido": bool(d.get("rapido", True))}
             que = ("el principio hasta %ds" % ini) if fin is None else (("el final desde %ds" % fin) if ini == 0 else "fuera de %d–%ds" % (ini, fin))
             return self._json({"id": trabajos.encolar(uid, "recorte", "Recortar %s (%s)" % (d["c"][:40], que), datos)})
+        if ruta == "/api/trabajos/limpiar":
+            db.ejecutar("DELETE FROM trabajos WHERE usuario_id=? AND estado IN ('hecho','error','cancelado')", (uid,))
+            return self._json({"ok": True})
         if ruta == "/api/trabajos/cancelar":
             return self._json({"ok": trabajos.cancelar(uid, int(d["id"]))})
         if ruta == "/api/herramientas/instalar":

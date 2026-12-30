@@ -203,7 +203,7 @@
         </ul>
       </details>
     </section>
-    <h2 class="sec">📋 Trabajos</h2>
+    <div class="fila" style="justify-content:space-between;align-items:center"><h2 class="sec" style="margin:0">📋 Trabajos</h2><button id="d-limpiar" title="Quita de la lista los trabajos ya terminados o con error">🧹 Quitar los terminados</button></div>
     <div id="trabajos"></div>
   </div>
 
@@ -325,6 +325,7 @@
 <div id="kar-juego" hidden>
   <video id="kj-video" playsinline muted preload="auto"></video>
   <audio id="kj-audio" preload="auto"></audio>
+  <video id="kj-despierto" playsinline muted loop hidden></video>
   <canvas id="kj-lienzo"></canvas>
   <button id="kj-pausa" title="Pausa (Espacio)">⏸</button>
   <button id="kj-saltar" hidden title="Saltar la introducción o el instrumental (flecha derecha)">⏭ Saltar</button>

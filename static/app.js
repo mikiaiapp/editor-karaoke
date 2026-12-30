@@ -204,6 +204,7 @@ function menuOpciones(titulo, opciones, actual) {
 $("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); S.artista = null; pintarLista(); };
 $("f-orden").onclick = () => { S.orden = S.orden === "artista" ? "titulo" : "artista"; S.artista = null; pintarLista(); };
 $("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = null; pintarLista(); };
+$("d-limpiar").onclick = async () => { try { await api("/api/trabajos/limpiar", {}); pintarTrabajos(); } catch (e) { alert(e.message); } };
 $("f-tipo").onclick = async () => {
   const op = ["Todas (simples y dúos)", "🎤 Solo simples", "👥 Solo dúos"];
   const i = await menuOpciones("Tipo de canción", op, S.tipo);
@@ -921,7 +922,7 @@ const ICONOS = {descarga: "⬇️", procesar: "⚙️", tramo: "🔍", instalar:
 async function pintarTrabajos() {
   const ts = await api("/api/trabajos");
   const activos = ts.filter((t) => t.estado === "en cola" || t.estado === "en curso").length;
-  $("n-trabajos").hidden = !activos; $("n-trabajos").textContent = activos;
+  $("n-trabajos").hidden = !activos; $("n-trabajos").textContent = activos; $("n-trabajos").title = activos + (activos === 1 ? " trabajo en curso (míralo en Descargas)" : " trabajos en curso (míralos en Descargas)");
   if (S.vista !== "descargas") return;
   const cont = $("trabajos");
   cont.replaceChildren();

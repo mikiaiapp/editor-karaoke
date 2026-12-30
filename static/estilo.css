@@ -515,3 +515,21 @@ body[data-modo="karaoke"] #est-det{display:none}
 @keyframes girar-tel{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 #kj-pausa{right:calc(12px + env(safe-area-inset-right))}
 #kj-saltar{right:calc(16px + env(safe-area-inset-right))}
+
+#kj-despierto{position:absolute;left:0;top:0;width:2px;height:2px;opacity:.02;pointer-events:none}
+/* móvil: la cabecera cabe en una línea sin solaparse; Descargas no se sale por la derecha */
+#barra-sup>*{flex-shrink:0}
+@media (max-width:520px){
+  #barra-sup{gap:6px;padding-left:8px;padding-right:8px}
+  #barra-sup .espacio{flex:1 1 0;min-width:0}
+  #barra-sup button{padding-left:10px;padding-right:10px}
+  #desc-txt{display:none!important}
+  #quien{display:none}
+}
+.vista.pagina{min-width:0;overflow-x:hidden}
+.trabajo{grid-template-columns:44px minmax(0,1fr) auto;min-width:0}
+.trabajo .tt{white-space:normal;overflow-wrap:anywhere}
+#vista-descargas .fila{flex-wrap:wrap}
+#vista-descargas input{min-width:0!important;max-width:100%}
+.caja{min-width:0;max-width:100%}
+@media (max-width:820px){.trabajo{grid-template-columns:34px minmax(0,1fr)}}

@@ -331,7 +331,7 @@ registerProcessor('captura',Captura);`;
     (fichero ? K.audio : K.video).play().catch(() => {});
     if (K.videoUrl) K.video.play().catch(() => {});
     K.audio.onended = () => finalizar();
-    K.girando = false; K.pausaGiro = false; medirMargenes();
+    K.girando = false; K.pausaGiro = false; medirMargenes(); mantenerDespierto(true);
     comprobarGiro();                                 // en el móvil en vertical: se pausa y se pide girarlo
     cancelAnimationFrame(K.raf); K.raf = requestAnimationFrame(bucle);
   }
@@ -358,6 +358,20 @@ registerProcessor('captura',Captura);`;
     K.ins = {t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0};
   }
   const vgap = () => parseFloat((cabecera("VIDEOGAP") || "0").replace(",", ".")) || 0;
+  // Pantalla encendida mientras se canta (en el iPhone se atenúa y se apaga si no se toca): Wake Lock y, si no existe, un vídeo diminuto en bucle
+  const MINI_VIDEO = "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN3bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqJ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAQAAABAAAAAAIabWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABxW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYVzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAK/+EAGWdkAAqscgRewEQAAAMABAAAAwAoPEiWEYABAAdo6EODksiw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABdYAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAFAAAIAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAOGN0dHMAAAAAAAAABQAAAAEAABAAAAAAAQAAKAAAAAABAAAQAAAAAAEAAAAAAAAAAQAACAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAUAAAABAAAAKHN0c3oAAAAAAAAAAAAAAAUAAAK3AAAADQAAAA0AAAANAAAADQAAABRzdGNvAAAAAAAAAAEAAAOnAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMgAAAAhmcmVlAAAC821kYXQAAAKhBgX//53cRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyNSAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTE2IGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgxMzMgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTggYl9weXJhbWlkPTIgYl9hZGFwdD0yIGJfYmlhcz0wIGRpcmVjdD0zIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49NSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTYwIHJjPWNyZiBtYnRyZWU9MSBjcmY9NDAuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAA5liIEAAl/+3iPAph5JgQAAAAlBmgiNiH//nIAAAAAJQZ4QRxBD/+CBAAAACQGeGCaIf//igAAAAAkBnhhtSH//4oE=";
+  async function mantenerDespierto(si) {
+    try {
+      if (si) {
+        if ("wakeLock" in navigator && !K.wl) { K.wl = await navigator.wakeLock.request("screen"); K.wl.addEventListener("release", () => { K.wl = null; }); }
+        const v = $("kj-despierto"); if (!v.getAttribute("src")) v.src = MINI_VIDEO; v.play().catch(() => {});
+      } else {
+        if (K.wl) { K.wl.release().catch(() => {}); K.wl = null; }
+        $("kj-despierto").pause();
+      }
+    } catch (e) { /* sin esta función se atenúa como siempre */ }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && K.jugando && !K.wl) mantenerDespierto(true); });
   function maestro() { return K.audio.src ? K.audio : K.video; }
   // Reloj suave: currentTime se actualiza a saltos (cada tanda de audio); entre salto y salto se avanza con el reloj del sistema
   function relojMs() {
@@ -599,6 +613,7 @@ registerProcessor('captura',Captura);`;
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); cambiarDesfase(e.key === "ArrowUp" ? 50 : -50); toastKar("Desfase de la letra: " + (K.desfase > 0 ? "+" : "") + Math.round(K.desfase) + " ms"); }
   });
   function cerrarJuego() {
+    mantenerDespierto(false);
     K.jugando = false; cancelAnimationFrame(K.raf);
     try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
     $("kar-juego").hidden = true; $("kj-menu").hidden = true; $("kj-final").hidden = true;
@@ -606,7 +621,7 @@ registerProcessor('captura',Captura);`;
   function veredicto(p) { return p >= 9000 ? "¡Estrella del karaoke! 🌟" : p >= 7500 ? "¡Qué nivel! 🔥" : p >= 5000 ? "¡Muy bien! 👏" : p >= 2500 ? "Vas mejorando 🙂" : "¡A practicar! 🎶"; }
   async function finalizar() {
     if (K.fin) return;
-    K.fin = true; K.jugando = false; cancelAnimationFrame(K.raf);
+    K.fin = true; K.jugando = false; cancelAnimationFrame(K.raf); mantenerDespierto(false);
     $("kj-edit-caja").hidden = true; $("kj-edit-msg").textContent = ""; $("kj-editar").disabled = false;
     try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
     const res = K.jug.map((j) => Object.assign({nombre: j.nombre}, j.punt.desglose()));
