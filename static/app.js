@@ -29,16 +29,17 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 // ---------- Vistas ----------
 function vista(nombre) {
   S.vista = nombre;
-  for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos"]) $("vista-" + v).hidden = v !== nombre;
+  for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos", "fiesta"]) $("vista-" + v).hidden = v !== nombre;
   const activa = nombre === "editor" ? "canciones" : nombre;
-  const sec = nombre === "descargas" ? "descargas" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
-  const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Menú"];
+  const sec = nombre === "descargas" ? "descargas" : nombre === "fiesta" ? "fiesta" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
+  const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], fiesta: ["🎉", "Fiesta"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Menú"];
   $("desc-ico").textContent = ET[0]; $("desc-txt").textContent = ET[1]; $("desc-menu").classList.toggle("activa", !!sec);
   document.querySelectorAll("#desc-panel button").forEach((b) => b.classList.toggle("activo", b.dataset.ir === sec));
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
   if (nombre !== "editor") $("video").pause();
   if (nombre === "descargas") pintarTrabajos();
   if (nombre === "puntos") cargarPuntos();
+  if (nombre === "fiesta" && window.Fiesta) Fiesta.mostrar();
   if (nombre === "ajustes") cargarAjustes();
   if (nombre === "canciones") cargarLista();
   scrollTo(0, 0);
@@ -92,12 +93,35 @@ function filtradas() {
   if (S.artista) ls = ls.filter((c) => claveArtista(c) === S.artista).sort((a, b) => a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()));
   return ls;
 }
-function tarjeta(titulo, sub, cover, nombreCover, onclick, extra) {
+function menuTarjeta(x, y, titulo, items) {
+  document.querySelectorAll(".menu-ctx").forEach((m) => m.remove());
+  const m = el("div", {className: "menu-ctx"}, el("b", {textContent: titulo}));
+  items.forEach(([txt, fn, peligro]) => m.append(el("button", {textContent: txt, className: peligro ? "peligro" : "", onclick: () => { m.remove(); fn(); }})));
+  document.body.append(m);
+  m.style.left = Math.max(6, Math.min(x, innerWidth - m.offsetWidth - 6)) + "px"; m.style.top = Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 6)) + "px";
+  setTimeout(() => document.addEventListener("click", () => m.remove(), {once: true}), 0);
+}
+function menuContextual(t, abrirMenu) {
+  t.oncontextmenu = (e) => { e.preventDefault(); abrirMenu(e.clientX, e.clientY); };
+  let tm = null, p0 = null;
+  t.addEventListener("touchstart", (e) => { const q = e.touches[0]; p0 = [q.clientX, q.clientY]; tm = setTimeout(() => { tm = null; t.dataset.largo = "1"; abrirMenu(p0[0], p0[1]); }, 550); }, {passive: true});
+  const corta = () => { if (tm) { clearTimeout(tm); tm = null; } };
+  t.addEventListener("touchmove", (e) => { const q = e.touches[0]; if (p0 && Math.hypot(q.clientX - p0[0], q.clientY - p0[1]) > 10) corta(); }, {passive: true});
+  t.addEventListener("touchend", (e) => { corta(); if (t.dataset.largo) { e.preventDefault(); setTimeout(() => delete t.dataset.largo, 50); } });
+  t.addEventListener("touchcancel", corta);
+}
+async function borrarCancion(c) {
+  if (!confirm("¿Borrar «" + c.artista + " - " + c.titulo + "»?\n\nSe mueve a la carpeta .papelera de la biblioteca (no se pierde: se puede recuperar a mano).")) return;
+  try { await api("/api/cancion/borrar", {c: c.nombre}); S.lista = S.lista.filter((x) => x.nombre !== c.nombre); pintarLista(); }
+  catch (e) { alert("No se pudo borrar: " + e.message); }
+}
+function tarjeta(titulo, sub, cover, nombreCover, onclick, extra, menu) {
   const t = el("div", {className: "tarjeta-cancion", tabIndex: 0, title: titulo + " — " + sub});
   t.append(cover ? el("img", {src: urlMedio(nombreCover, cover), loading: "lazy", alt: ""}) : el("div", {className: "sin", textContent: "🎤"}));
   t.append(el("div", {className: "pie"}, el("div", {className: "t", textContent: titulo}), el("div", {className: "a", textContent: sub})));
   if (extra) extra.forEach((x) => t.append(x));
-  t.onclick = onclick;
+  if (menu) menuContextual(t, menu);
+  t.onclick = (e) => { if (t.dataset.largo) return; onclick(e); };
   t.onkeydown = (e) => { if (e.key === "Enter") onclick(); };
   return t;
 }
@@ -133,7 +157,7 @@ function pintarLista() {
       const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
       star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
       const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
-      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra));
+      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]])));
     }
     $("estado-lista").textContent = ls.length + " canciones" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
   }
@@ -188,7 +212,7 @@ function ponerModo(m) {
 }
 $("logo-inicio").onclick = () => vista("inicio");
 $("desc-menu").onclick = (e) => { e.stopPropagation(); const p = $("desc-panel"); p.hidden = !p.hidden; $("desc-menu").setAttribute("aria-expanded", String(!p.hidden)); };
-document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; if (b.dataset.ir === "descargas") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("descargas"); } else ponerModo(b.dataset.ir); }; });
+document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; if (b.dataset.ir === "fiesta") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("fiesta"); } else if (b.dataset.ir === "descargas") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("descargas"); } else ponerModo(b.dataset.ir); }; });
 document.addEventListener("click", () => { $("desc-panel").hidden = true; });
 
 // ---------- Vídeo: el navegador solo reproduce H.264/VP8/VP9/AV1; el resto se convierte en el servidor una vez ----------
@@ -1061,6 +1085,14 @@ $("c-2fa-quitar").onclick = async () => {
 $("ad-registro").onchange = async () => { try { await api("/api/admin/registro", {abierto: $("ad-registro").checked}); } catch (e) { alert(e.message); } };
 
 // ---------- Arranque ----------
+async function enlaceDirecto(p) {
+  const ed = p.get("editar"), bo = p.get("borrar");
+  if (!ed && !bo) return;
+  history.replaceState(null, "", location.pathname);
+  const c = (S.lista || []).find((x) => x.nombre === (ed || bo));
+  if (!c) { alert("No encuentro esa canción en la biblioteca."); return; }
+  if (ed) { S.modo = "editor"; abrir(c.nombre); } else borrarCancion(c);
+}
 (async function () {
   const p = new URLSearchParams(location.search);
   const info = await fetch("/api/auth/info").then((r) => r.json()).catch(() => ({}));
@@ -1071,7 +1103,7 @@ $("ad-registro").onchange = async () => { try { await api("/api/admin/registro",
     return;
   }
   if (p.get("action") === "reset") { AUTH.token = p.get("token"); $("auth").hidden = false; modoAuth("restablecer", "Escribe tu nueva contraseña."); return; }
-  try { await entrar(); } catch (e) { $("auth").hidden = false; modoAuth(info.hay_usuarios === false ? "registro" : "acceso", info.hay_usuarios === false ? "Primera vez: crea la cuenta de administrador." : ""); }
+  try { await entrar(); await enlaceDirecto(p); } catch (e) { $("auth").hidden = false; modoAuth(info.hay_usuarios === false ? "registro" : "acceso", info.hay_usuarios === false ? "Primera vez: crea la cuenta de administrador." : ""); }
 })();
 
 // ---------- Deslizar hacia abajo para actualizar (sin recargar la página) ----------

@@ -110,7 +110,7 @@ registerProcessor('captura',Captura);`;
   }
 
   // ---------- Micrófono ----------
-  const msAPulso = (ms) => (ms - K.gap - (K.desfase || 0)) * K.bpm / 15000;
+  const msAPulso = (ms) => (ms + (K.desfase || 0) - K.gap) * K.bpm / 15000;
   async function abrirFlujo(idDispositivo) {
     if (K.flujo) K.flujo.getTracks().forEach((t) => t.stop());
     if (K.nodo) { try { K.nodo.disconnect(); } catch (e) { /* */ } K.nodo = null; }
@@ -142,11 +142,12 @@ registerProcessor('captura',Captura);`;
       return;
     }
     if (K.pausa) return;
-    const ms = K.audio.currentTime * 1000 - K.latencia - BLOQUE * 500 / K.fs;
+    const ms = relojMs() - K.latencia - BLOQUE * 500 / K.fs;
     const pulso = Math.floor(msAPulso(ms));
     K.jug.forEach((j) => {
       const tono = yin(j.canal === 0 ? K.hist.a : K.hist.b, K.fs, j.sonando ? 0.012 : 0.02);
       j.sonando = tono !== null; j.tono = tono; j.tonoMs = performance.now();
+      const bl = j.canal === 0 ? m.a : m.b; j.onda = Array.from({length: 24}, (_, k) => bl[Math.floor(k * bl.length / 24)] || 0);
       j.punt.alimentar(pulso, tono);
     });
   }
@@ -204,7 +205,8 @@ registerProcessor('captura',Captura);`;
   $("kp-mas2").onclick = () => { $("kp-u2").value = NUEVO; alCambiarUsuario($("kp-u2")); };
   $("kp-u1").onchange = () => alCambiarUsuario($("kp-u1"));
   $("kp-u2").onchange = () => alCambiarUsuario($("kp-u2"));
-  async function preparar(nombre) {
+  async function preparar(nombre, fiesta) {
+    K.fiesta = fiesta || null;
     let d;
     try { d = await api("/api/cancion?c=" + encodeURIComponent(nombre)); } catch (e) { alert(e.message); return; }
     K.nombre = nombre; K.modelo = d.modelo; K.medios = d.medios; K.gap = d.modelo.gap; K.bpm = parseFloat(String(d.modelo.bpm).replace(",", ".")) || 300;
@@ -234,6 +236,13 @@ registerProcessor('captura',Captura);`;
     const hay = !!d.medios.instrumental;
     document.querySelector('#kp-version [data-v="mia"]').disabled = !hay;
     if (!hay) activar("#kp-version", "original");
+    if (fiesta) {                                   // modo fiesta: jugador, versión y letra vienen de la fiesta
+      const sel = $("kp-u1"); if (!Array.from(sel.options).some((x) => x.value === fiesta.jugador)) sel.insertBefore(el("option", {value: fiesta.jugador, textContent: fiesta.jugador}), sel.firstChild);
+      sel.value = fiesta.jugador; $("kp-u2").value = NADIE;
+      if (K.corte !== null) activar("#kp-largo", fiesta.corta ? "corta" : "completa");
+      if (hay && fiesta.propia) activar("#kp-version", "mia");
+      $("kp-letra").value = fiesta.letra || "completa";
+    }
     $("kp-record").textContent = "";
     api("/api/karaoke/historial?c=" + encodeURIComponent(nombre)).then((h) => { if (h.mejores.length) $("kp-record").textContent = "🏆 Récord: " + h.mejores[0].puntos + " puntos (" + h.mejores[0].jugador + ") · cantada " + h.veces + (h.veces === 1 ? " vez" : " veces"); }).catch(() => {});
     $("kar-prep").hidden = false;
@@ -256,7 +265,7 @@ registerProcessor('captura',Captura);`;
   }
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
   document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
-  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; };
+  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; if (K.fiesta) K.fiesta.alSalir(); };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
     try {
@@ -286,7 +295,7 @@ registerProcessor('captura',Captura);`;
       const lineas = lineasDe(K.modelo, voz).filter((l) => !K.corta || l.notas[0].inicio < K.corte);
       const notas = lineas.flatMap((l) => l.notas);
       K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: COLORES[i], lineas,
-        punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0, sigLinea: 0, racha: 0, mejorRacha: 0, msg: null, msgHasta: 0,
+        punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0, sigLinea: 0, media: 0, cuenta: 0, onda: null, razon: 0, msgDesde: 0, racha: 0, mejorRacha: 0, msg: null, msgHasta: 0,
         lo: Math.min(...notas.map((x) => x.tono)) - 1, hi: Math.max(...notas.map((x) => x.tono)) + 1});
     }
     K.video = $("kj-video"); K.audio = $("kj-audio");
@@ -300,27 +309,37 @@ registerProcessor('captura',Captura);`;
     K.ultimoFin = K.corta ? K.corte : Math.max(...K.jug.flatMap((j) => j.lineas.map((l) => l.notas[l.notas.length - 1].fin)));
     K.vol = 1; $("kj-vol").value = 100; actualizarMenuAjustes();
     $("kar-prep").hidden = true; $("kar-juego").hidden = false; $("kj-final").hidden = true; $("kj-menu").hidden = true;
-    K.audio.currentTime = 0; K.video.currentTime = 0; K.fin = false; K.pausa = false; K.jugando = true;
+    K.audio.currentTime = 0; K.video.currentTime = 0; K.reloj = null; K.fin = false; K.pausa = false; K.jugando = true;
     if (K.ctx && K.ctx.state === "suspended") K.ctx.resume();
     (fichero ? K.audio : K.video).play().catch(() => {});
     if (K.videoUrl) K.video.play().catch(() => {});
     K.audio.onended = () => finalizar();
     cancelAnimationFrame(K.raf); K.raf = requestAnimationFrame(bucle);
   }
+  const vgap = () => parseFloat((cabecera("VIDEOGAP") || "0").replace(",", ".")) || 0;
   function maestro() { return K.audio.src ? K.audio : K.video; }
+  // Reloj suave: currentTime se actualiza a saltos (cada tanda de audio); entre salto y salto se avanza con el reloj del sistema
+  function relojMs() {
+    const m = maestro(), ahora = performance.now(), pos = m.currentTime * 1000;
+    const r = K.reloj || (K.reloj = {pos: -1, en: ahora});
+    if (pos !== r.pos) { r.pos = pos; r.en = ahora; }
+    return (K.pausa || m.paused) ? pos : pos + Math.min(120, ahora - r.en);
+  }
   function bucle(ahora) {
     if (!K.jugando) return;
     K.raf = requestAnimationFrame(bucle);
     const m = maestro();
     if (K.videoUrl && !K.video.getAttribute("src")) { K.video.src = K.videoUrl; K.video.currentTime = m.currentTime; K.video.play().catch(() => {}); }     // el vídeo terminó de prepararse con la canción ya en marcha
-    if (K.audio.src && K.videoUrl && !K.pausa && Math.abs(K.video.currentTime - K.audio.currentTime) > 0.25) K.video.currentTime = K.audio.currentTime;
-    dibujar(m.currentTime * 1000, ahora);
+    if (K.audio.src && K.videoUrl && !K.pausa && Math.abs(K.video.currentTime - K.audio.currentTime - vgap()) > 0.25) K.video.currentTime = Math.max(0, K.audio.currentTime + vgap());
+    const reloj = relojMs();
+    dibujar(reloj, ahora);
     const salto = objetivoSalto(m.currentTime * 1000);
     $("kj-saltar").hidden = salto === null || K.pausa;
     if (!K.fin && m.currentTime * 1000 > msAPulsoInverso(K.ultimoFin) + 2500) finalizar();
   }
   const msAPulsoInverso = (pulso) => K.gap + pulso * 15000 / K.bpm;
   function ajustarLienzo() {
+    if (K.lienzoPrueba) return K.lienzoPrueba;
     const c = $("kj-lienzo"), r = window.devicePixelRatio || 1;
     if (c.width !== Math.round(c.clientWidth * r) || c.height !== Math.round(c.clientHeight * r)) { c.width = Math.round(c.clientWidth * r); c.height = Math.round(c.clientHeight * r); }
     const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0);
@@ -330,93 +349,156 @@ registerProcessor('captura',Captura);`;
   function dibujar(ms, ahora) {
     const [g, W, H] = ajustarLienzo();
     g.clearRect(0, 0, W, H);
-    const pulso = msAPulso(ms), n = K.jug.length;
-    // cabecera: título y puntos
-    g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, W, 46);
-    g.font = "700 " + Math.max(14, Math.min(20, W / 40)) + "px system-ui,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
-    g.fillStyle = "#ffd600"; g.fillText((cabecera("TITLE") || K.nombre).slice(0, 40), 14, 24);
+    const n = K.jug.length, des = K.desfase || 0, pulso = msAPulso(ms), area = H / n, t = ms / 1000;
     if (ahora - K.ultimaPuntuacion > 250) { K.ultimaPuntuacion = ahora; K.jug.forEach((j) => { j.puntos = j.punt.desglose().total; }); }
-    const quedan = Math.max(0, Math.round((msAPulsoInverso(K.ultimoFin) - ms) / 1000));
-    g.textAlign = "center"; g.fillStyle = "rgba(255,255,255,.85)"; g.fillText("⏱ " + Math.floor(quedan / 60) + ":" + String(quedan % 60).padStart(2, "0"), W / 2, 24);
-    g.textAlign = "right";
-    K.jug.forEach((j, i) => { g.fillStyle = j.color; g.fillText(j.nombre + "  " + j.puntos + (j.racha >= 2 ? "  🔥" + j.racha : ""), W - 70 - i * Math.min(260, W / 3), 24); });
     // comentario al terminar cada frase y rachas
     K.jug.forEach((j) => {
-      while (j.sigLinea < j.lineas.length && pulso > j.lineas[j.sigLinea].notas[j.lineas[j.sigLinea].notas.length - 1].fin + 3) {
+      while (j.sigLinea < j.lineas.length && pulso > j.lineas[j.sigLinea].notas[j.lineas[j.sigLinea].notas.length - 1].fin + 400 * K.bpm / 15000) {
         const razon = j.punt.razon(j.lineas[j.sigLinea]); j.sigLinea++;
         if (razon === null) continue;
-        if (razon >= 0.9) { j.racha++; j.mejorRacha = Math.max(j.mejorRacha, j.racha); j.msg = j.racha >= 2 ? "🔥 ¡Racha de " + j.racha + "!" : "¡Perfecto! ⭐"; }
-        else { j.racha = 0; j.msg = razon >= 0.7 ? "¡Muy bien!" : razon >= 0.4 ? "Bien" : razon > 0.1 ? "¡Ánimo!" : null; }
-        j.msgHasta = ahora + 1700;
+        j.racha = razon >= 0.7 ? j.racha + 1 : 0; j.mejorRacha = Math.max(j.mejorRacha, j.racha);
+        j.msg = (razon >= 0.9 ? "¡Perfecto! ⭐" : razon >= 0.7 ? "¡Muy bien!" : razon >= 0.4 ? "Bien" : razon > 0.1 ? "¡Ánimo!" : "") + (j.racha >= 3 ? "  🔥 ¡Racha x" + j.racha + "!" : "");
+        j.razon = razon; j.msgDesde = ahora; j.msgHasta = ahora + 1600;
+        j.media = (j.media * j.cuenta + razon) / (j.cuenta + 1); j.cuenta++;
       }
     });
-    // pistas de tono y letra
-    const zonaT = 54, zonaB = H * 0.60, carril = (zonaB - zonaT) / n, xAhora = W * 0.2, pxSeg = (W - xAhora - 16) / 4.0, pxPulso = pxSeg * 15 / K.bpm;
-    K.jug.forEach((j, i) => {
-      const y0 = zonaT + i * carril + 6, y1 = zonaT + (i + 1) * carril - 6, alto = y1 - y0, rango = Math.max(6, j.hi - j.lo);
-      const yDe = (p) => y1 - (p - j.lo) / rango * alto, h = Math.max(8, Math.min(22, alto / rango * 0.9));
-      g.fillStyle = "rgba(0,0,0,.30)"; redondo(g, 6, y0 - 4, W - 12, alto + 8, 12); g.fill();
-      for (let k = 0; k <= rango; k += 1) { g.fillStyle = "rgba(255,255,255,.04)"; g.fillRect(6, yDe(j.lo + k) - 0.5, W - 12, 1); }
-      const desde = pulso - xAhora / pxPulso, hasta = pulso + (W - xAhora) / pxPulso;
-      j.lineas.forEach((l) => {
-        if (l.notas[l.notas.length - 1].fin < desde || l.notas[0].inicio > hasta) return;
-        l.notas.forEach((nt) => {
-          const x = xAhora + (nt.inicio - pulso) * pxPulso, w = Math.max(4, nt.largo * pxPulso - 2), y = yDe(nt.tono) - h / 2;
-          g.globalAlpha = nt.tipo === "F" ? 0.25 : 0.55; g.fillStyle = nt.peso > 1 ? "#ffd600" : j.color; redondo(g, x, y, w, h, 6); g.fill(); g.globalAlpha = 1;
-        });
-      });
-      // lo cantado (acierto en blanco, fallo en gris)
-      let ini = null, tonoIni = 0, acierto = false;
-      const volcar = (fin) => { if (ini === null) return; const x = xAhora + (ini - pulso) * pxPulso, w = Math.max(3, (fin - ini) * pxPulso - 1); g.fillStyle = acierto ? "#ffffff" : "rgba(180,190,200,.8)"; redondo(g, x, yDe(tonoIni) - h / 2 + 2, w, h - 4, 5); g.fill(); ini = null; };
-      for (let p = Math.floor(Math.max(0, desde)); p <= Math.min(Math.floor(pulso), hasta); p++) {
-        const v = j.punt.cantado.get(p);
-        if (!v) { volcar(p); continue; }
-        if (ini !== null && (v[0] !== tonoIni || v[1] !== acierto)) volcar(p);
-        if (ini === null) { ini = p; tonoIni = v[0]; acierto = v[1]; }
-      }
-      volcar(Math.floor(pulso) + 1);
-      if (j.msg && ahora < j.msgHasta) { g.save(); g.globalAlpha = Math.min(1, (j.msgHasta - ahora) / 500); g.font = "800 " + Math.max(18, Math.min(34, W / 36)) + "px system-ui,sans-serif"; g.textAlign = "right"; g.fillStyle = "#ffd600"; g.strokeStyle = "rgba(0,0,0,.7)"; g.lineWidth = 5; g.strokeText(j.msg, W - 24, y0 + 28); g.fillText(j.msg, W - 24, y0 + 28); g.restore(); }
-      g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(xAhora, y0 - 4); g.lineTo(xAhora, y1 + 4); g.stroke();
-      if (j.tono !== null && performance.now() - j.tonoMs < 250) {      // marcador de la voz
-        let p = j.tono; while (p > j.hi + 6) p -= 12; while (p < j.lo - 6) p += 12;
-        g.fillStyle = j.color; g.shadowColor = j.color; g.shadowBlur = 14; g.beginPath(); g.arc(xAhora, Math.max(y0, Math.min(y1, yDe(p))), 9, 0, 6.3); g.fill(); g.shadowBlur = 0;
-      }
-    });
-    // letra: frase actual y siguiente de cada jugador, sílaba a sílaba
-    const zonaL0 = zonaB + 8, altoL = (H - zonaL0 - 10) / n;
-    K.jug.forEach((j, i) => {
-      const ls = j.lineas; let k = -1;
-      for (let q = 0; q < ls.length; q++) { if (ls[q].notas[0].inicio - 40 <= pulso) k = q; else break; }
-      let actual = k >= 0 ? ls[k] : null;
-      if (actual && pulso > actual.notas[actual.notas.length - 1].fin + 8 && ls[k + 1]) actual = ls[k + 1], k++;
-      if (!actual && ls[0]) { actual = ls[0]; k = 0; }
-      const y = zonaL0 + i * altoL;
-      if (actual) frase(g, actual, pulso, W, y + altoL * 0.38, Math.min(altoL * 0.42, H * 0.07), j.color, true, K.modoLetra);
-      const sig = ls[k + 1]; if (sig) frase(g, sig, pulso, W, y + altoL * 0.82, Math.min(altoL * 0.28, H * 0.045), j.color, false, K.modoLetra);
+    K.jug.forEach((j, i) => pista(g, j, i, W, area, ahora, ms, pulso, t));
+    barraProgreso(g, W, H, ms);
+    const quedan = Math.max(0, Math.round((K.duracionMs() - ms) / 1000));
+    g.font = "800 " + (H / 22) + "px system-ui,sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
+    texto(g, "-" + Math.floor(quedan / 60) + ":" + String(quedan % 60).padStart(2, "0"), W * 0.06, H * 0.08, "#fff");
+  }
+  K.duracionMs = () => { const m = maestro(), d = m.duration; return isFinite(d) && d > 0 ? d * 1000 : msAPulsoInverso(K.ultimoFin) + 2500; };
+  function texto(g, s, x, y, color) { g.lineJoin = "round"; g.lineWidth = Math.max(3, parseFloat(g.font.split("px")[0].split(" ").pop()) / 7); g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); }
+  const colorNota = (r) => r >= 0.7 ? "#66bb6a" : r >= 0.4 ? "#ffca28" : "#ef5350";
+  function estrella(g, cx, cy, r, color) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = Math.PI * i / 5, px = cx + rr * Math.sin(a), py = cy - rr * Math.cos(a); if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+    g.closePath(); g.fillStyle = color; g.fill();
+  }
+  // Frase visible: sigue en pantalla un poco después de acabar (retardo del micro y margen)
+  function lineaVisible(j, pulso) {
+    const mantener = (K.latencia + 250) * K.bpm / 15000;
+    for (let q = 0; q < j.lineas.length; q++) if (j.lineas[q].notas[j.lineas[q].notas.length - 1].fin + mantener > pulso) return q;
+    return j.lineas.length - 1;
+  }
+  function textosFrase(linea, pulso, modo) {
+    // «huecos»: cada dos sílabas una se oculta; «oculta»: todas; lo oculto se descubre al pasar su momento
+    return linea.notas.map((nt, i) => {
+      if (!modo || modo === "completa" || pulso >= nt.fin) return nt.texto;
+      return (modo === "huecos" && i % 2 === 0) ? nt.texto : nt.texto.replace(/\S/g, "·");
     });
   }
-  function frase(g, linea, pulso, W, y, tam, color, progreso, modo) {
-    let size = tam; g.textAlign = "left"; g.textBaseline = "middle";
-    // «huecos»: cada dos sílabas una se oculta hasta que se canta; «oculta»: todas (lo oculto aparece al pasar)
-    const textos = linea.notas.map((n, i) => {
-      if (!modo || modo === "completa" || pulso >= n.inicio) return n.texto;
-      return (modo === "huecos" && i % 2 === 0) ? n.texto : n.texto.replace(/\S/g, "·");
+  function pista(g, j, i, W, area, ahora, ms, pulso, t) {
+    if (!j.lineas.length) return;
+    const top = i * area, idx = lineaVisible(j, pulso), l = j.lineas[idx], nts = l.notas;
+    const ini = nts[0].inicio, fin = nts[nts.length - 1].fin, pulsos = Math.max(1, fin - ini);
+    const izq = W * 0.12, ancho = W * 0.84, paso = area * 0.022, centro = top + area * 0.38;
+    const medio = nts.reduce((s, x) => s + x.tono, 0) / nts.length;
+    const X = (b) => izq + ancho * (b - ini) / pulsos, Y = (p) => centro - Math.max(-12, Math.min(12, p - medio)) * paso;
+    g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(0, top + area * 0.04, W, area * 0.94);
+    onda(g, j, i, W, top + area * 0.28, area * 0.16);
+    // notas de la frase
+    nts.forEach((nt) => {
+      g.fillStyle = nt.peso > 1 ? "#ffca28" : nt.tipo === "F" ? "rgba(255,255,255,.33)" : "rgba(255,255,255,.6)";
+      redondo(g, X(nt.inicio), Y(nt.tono) - paso, Math.max(2, X(nt.fin) - X(nt.inicio) - 3), paso * 2, paso); g.fill();
     });
-    let anchos;
-    for (;;) {
-      g.font = "800 " + size + "px system-ui,sans-serif";
-      anchos = textos.map((t) => g.measureText(t).width);
-      if (anchos.reduce((a, b) => a + b, 0) <= W * 0.92 || size < 14) break;
-      size -= 2;
+    // lo cantado: acierto con el color del jugador, fallo en rojo; el extremo avanza suave
+    const ultimo = j.punt.ultimoPulso === undefined ? -1 : j.punt.ultimoPulso, objetivo = ultimo + 1;
+    j.cabeza = (j.cabeza > objetivo || objetivo - j.cabeza > 8 || j.cabeza === undefined) ? objetivo : j.cabeza + (objetivo - j.cabeza) * 0.25;
+    let desde = null, tono = 0, ok = false;
+    const volcar = (hasta) => {
+      if (desde === null) return;
+      const fino = hasta === objetivo ? Math.max(desde + 0.5, Math.min(hasta, j.cabeza)) : hasta;
+      g.fillStyle = ok ? j.color : "rgba(239,83,80,.87)";
+      redondo(g, X(desde), Y(tono) - paso, Math.max(2, X(fino) - X(desde) - 3), paso * 2, paso); g.fill(); desde = null;
+    };
+    for (let p = ini; p < fin && p <= ultimo; p++) {
+      const v = j.punt.cantado.get(p);
+      if (!v) { volcar(p); continue; }
+      if (desde !== null && (v[0] !== tono || v[1] !== ok)) volcar(p);
+      if (desde === null) { desde = p; tono = v[0]; ok = v[1]; }
     }
-    let x = (W - anchos.reduce((a, b) => a + b, 0)) / 2;
-    linea.notas.forEach((n, i) => {
-      const p = progreso ? Math.max(0, Math.min(1, (pulso - n.inicio) / Math.max(1, n.largo))) : 0;
-      g.lineWidth = Math.max(3, size / 8); g.strokeStyle = "rgba(0,0,0,.75)"; g.strokeText(textos[i], x, y);
-      g.fillStyle = progreso ? "rgba(255,255,255,.92)" : "rgba(255,255,255,.6)"; g.fillText(textos[i], x, y);
-      if (p > 0) { g.save(); g.beginPath(); g.rect(x, y - size, anchos[i] * p, size * 2); g.clip(); g.fillStyle = color; g.fillText(textos[i], x, y); g.restore(); }
-      x += anchos[i];
+    volcar(Math.min(fin, ultimo + 1));
+    // notas doradas: destellos, chispas al acertar y estrella al clavarlas
+    nts.forEach((nt) => {
+      if (nt.peso <= 1) return;
+      const a = X(nt.inicio), b = X(nt.fin), y = Y(nt.tono);
+      for (let k = 0; k < 3; k++) {
+        const pulsoBrillo = Math.abs(Math.sin(t * 4 + k * 2.1 + nt.inicio)), px = a + (b - a) * ((k * 0.37 + 0.12 + nt.inicio * 0.13) % 1);
+        estrella(g, px, y + (k % 2 ? paso : -paso), paso * 0.9 * pulsoBrillo, "#fff59d");
+      }
+      const ult = j.punt.cantado.get(ultimo);
+      if (pulso >= nt.inicio && pulso < nt.fin + 2 && ultimo >= nt.inicio && ult && ult[1]) {
+        const cx = X(Math.min(pulso, nt.fin));
+        for (let k = 0; k < 12; k++) {
+          const vida = (t * 2.2 + k / 12) % 1, ang = k * 0.524 + nt.inicio, lejos = paso * (0.8 + vida * 4);
+          estrella(g, cx + lejos * Math.cos(ang), y + lejos * Math.sin(ang), paso * 0.7 * (1 - vida), k % 2 ? "#fff" : "#ffd600");
+        }
+      }
+      const desdeFin = (pulso - nt.fin) * 15000 / K.bpm;
+      if (desdeFin >= 0 && desdeFin <= 700) {
+        let todo = true; for (let p = nt.inicio; p < nt.fin; p++) { const v = j.punt.cantado.get(p); if (!v || !v[1]) { todo = false; break; } }
+        if (todo) { const cre = desdeFin / 700; estrella(g, (a + b) / 2, y, paso * (2 + cre * 5), "rgba(255,214,0," + (1 - cre) + ")"); }
+      }
     });
+    // letra sílaba a sílaba
+    let tam = area * 0.11; g.textBaseline = "alphabetic"; g.textAlign = "left";
+    const tx = textosFrase(l, pulso, K.modoLetra);
+    const medir = () => { g.font = "800 " + tam + "px system-ui,sans-serif"; return tx.map((s) => g.measureText(s).width); };
+    let an = medir(), total = an.reduce((a, b) => a + b, 0);
+    if (total > ancho) { tam *= ancho / total; an = medir(); total = an.reduce((a, b) => a + b, 0); }
+    let cx = (W - total) / 2;
+    nts.forEach((nt, k) => { texto(g, tx[k], cx, top + area * 0.8, pulso >= nt.fin ? j.color : pulso >= nt.inicio ? "#ffee58" : "#fff"); cx += an[k]; });
+    const sig = j.lineas[idx + 1];
+    if (sig) { g.font = "700 " + (area * 0.065) + "px system-ui,sans-serif"; g.textAlign = "center"; texto(g, textosFrase(sig, pulso, K.modoLetra).join(""), W / 2, top + area * 0.93, "#b0bec5"); }
+    // cuenta atrás en las pausas largas
+    const espera = (ini - pulso) * 15 / K.bpm;
+    g.textAlign = "center";
+    if (espera > 3) { g.font = "800 " + (area * 0.10) + "px system-ui,sans-serif"; texto(g, String(Math.round(espera)), W / 2, top + area * 0.2, j.color); }
+    // nombre, puntos y medidor de frases
+    g.textAlign = "right"; g.font = "800 " + (area * 0.08) + "px system-ui,sans-serif";
+    texto(g, j.nombre + "  " + j.puntos, W - izq, top + area * 0.14, j.color);
+    const w = W * 0.18, y = top + area * 0.17;
+    g.fillStyle = "rgba(0,0,0,.4)"; redondo(g, W - izq - w, y, w, area * 0.025, 6); g.fill();
+    if (j.media > 0) { g.fillStyle = colorNota(j.media); redondo(g, W - izq - w, y, Math.max(8, w * j.media), area * 0.025, 6); g.fill(); }
+    // comentario de la frase
+    const edad = (ahora - (j.msgDesde || -1e9)) / 1600;
+    if (j.msg && edad >= 0 && edad <= 1) {
+      const s = area * 0.085 * (1 + 0.35 * (1 - Math.min(1, edad * 6)));
+      g.font = "800 " + s + "px system-ui,sans-serif"; g.textAlign = "center";
+      const mitad = g.measureText(j.msg).width / 2 + s * 0.6, cy = top + area * 0.13;
+      g.fillStyle = colorNota(j.razon || 0); redondo(g, W / 2 - mitad, cy - s, mitad * 2, s * 1.5, s); g.fill();
+      g.fillStyle = "#fff"; g.fillText(j.msg, W / 2, cy);
+    }
+  }
+  // recuadro con la forma de onda de cada micro
+  function onda(g, j, i, W, y0, alto) {
+    const x0 = W * 0.03, w = W * 0.075, med = y0 + alto / 2;
+    g.fillStyle = "rgba(0,0,0,.6)"; redondo(g, x0, y0, w, alto, 12); g.fill();
+    g.strokeStyle = j.color; g.lineWidth = 2; g.beginPath();
+    const o = j.onda && performance.now() - j.tonoMs < 400 ? j.onda : null;
+    if (!o) { g.moveTo(x0, med); g.lineTo(x0 + w, med); }
+    else o.forEach((v, k) => { const px = x0 + w * k / (o.length - 1), py = med - Math.max(-1, Math.min(1, v * 4)) * alto * 0.45; if (k) g.lineTo(px, py); else g.moveTo(px, py); });
+    g.stroke();
+    g.textAlign = "center"; g.textBaseline = "alphabetic";
+    ["Micro " + "AB"[i], j.nombre].forEach((s, k) => {
+      let tam = alto * 0.28; g.font = "700 " + tam + "px system-ui,sans-serif";
+      const a = g.measureText(s).width; if (a > w) { tam *= w / a; g.font = "700 " + tam + "px system-ui,sans-serif"; }
+      texto(g, s, x0 + w / 2, y0 + alto * (1.35 + k * 0.32), j.color);
+    });
+  }
+  function barraProgreso(g, W, H, ms) {
+    const total = K.duracionMs(), izq = W * 0.04, ancho = W * 0.92, y = H * 0.958, alto = H * 0.022;
+    const X = (m) => izq + ancho * Math.max(0, Math.min(1, m / total));
+    g.fillStyle = "rgba(0,0,0,.67)"; g.fillRect(izq, y, ancho, alto);
+    const duo = K.jug.length > 1;
+    K.jug.forEach((j, v) => j.lineas.forEach((l) => {
+      const a = msAPulsoInverso(l.notas[0].inicio) - (K.desfase || 0), b = msAPulsoInverso(l.notas[l.notas.length - 1].fin) - (K.desfase || 0);
+      g.fillStyle = v === 0 ? "#2196f3" : "#f44336"; g.fillRect(X(a), y + (duo ? v * alto / 2 : 0), Math.max(1, X(b) - X(a)), duo ? alto / 2 : alto);
+    }));
+    g.fillStyle = "rgba(0,0,0,.73)"; g.fillRect(izq, y, X(ms) - izq, alto);
+    g.fillStyle = "#fff"; g.fillRect(X(ms) - 3, y - alto * 0.4, 6, alto * 1.8);
   }
 
   // ---------- Pausa y final ----------
@@ -434,7 +516,7 @@ registerProcessor('captura',Captura);`;
     if (enCurso) return null;
     const sig = inicios.find(([a]) => a > pulso);
     if (!sig) return pulso > K.ultimoFin + 2 * bps ? "fin" : null;
-    return sig[0] - pulso > 8 * bps ? K.gap + K.desfase + (sig[0] - 3 * bps) * 15000 / K.bpm : null;
+    return sig[0] - pulso > 8 * bps ? K.gap - K.desfase + (sig[0] - 3 * bps) * 15000 / K.bpm : null;
   }
   function saltar() {
     const m = maestro(), o = objetivoSalto(m.currentTime * 1000);
@@ -465,7 +547,7 @@ registerProcessor('captura',Captura);`;
   $("kj-seguir").onclick = () => pausar(false);
   function toastKar(t) { const x = $("kj-toast"); x.textContent = t; x.hidden = false; clearTimeout(K.tt); K.tt = setTimeout(() => { x.hidden = true; }, 1500); }
   $("kj-reiniciar").onclick = () => { cerrarJuego(); empezar(); };
-  $("kj-salir").onclick = () => { cerrarJuego(); $("kar-prep").hidden = true; };
+  $("kj-salir").onclick = () => { cerrarJuego(); $("kar-prep").hidden = true; if (K.fiesta) K.fiesta.alSalir(); };
   document.addEventListener("keydown", (e) => {
     if (!K.jugando || K.fin) return;
     if (e.key === " " || e.key === "Escape" || e.key.toLowerCase() === "p") { e.preventDefault(); pausar(!K.pausa); }
@@ -493,6 +575,7 @@ registerProcessor('captura',Captura);`;
     $("kj-final-tit").textContent = res.length > 1 && ganador >= 0 ? "🏆 ¡Gana " + res[ganador].nombre + "!" : "🏆 ¡Canción terminada!";
     $("kj-final-record").textContent = ""; $("kj-final").hidden = false;
     confeti(Math.max(...res.map((r) => r.total)));
+    $("kj-repetir").hidden = !!K.fiesta; if (K.fiesta) { K.fiesta.puntuar(res[0].total); $("kj-otra").textContent = "🎉 Siguiente turno"; } else $("kj-otra").textContent = "🎵 Otra canción";
     try {
       const antes = await api("/api/karaoke/historial?c=" + encodeURIComponent(K.nombre)).catch(() => ({mejores: []}));
       const mejorAntes = antes.mejores.length ? antes.mejores[0].puntos : 0;
@@ -524,8 +607,8 @@ registerProcessor('captura',Captura);`;
     } catch (e) { $("kj-edit-msg").textContent = "⚠️ " + e.message; }
   };
   $("kj-repetir").onclick = () => { cerrarJuego(); empezar(); };
-  $("kj-otra").onclick = () => { cerrarJuego(); vista("canciones"); };
-  $("kj-fin-salir").onclick = () => { cerrarJuego(); vista("inicio"); };
+  $("kj-otra").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.siguiente(); else vista("canciones"); };
+  $("kj-fin-salir").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.alSalir(); else vista("inicio"); };
 
-  return {preparar, yin, Puntuador, lineasDe};
+  return {preparar, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
 })();

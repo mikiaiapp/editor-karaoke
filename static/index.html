@@ -40,6 +40,7 @@
       <button id="desc-menu" type="button" aria-haspopup="true" aria-expanded="false" title="Cambiar de sección"><span id="desc-ico">🏠</span> <span id="desc-txt">Menú</span> <i id="n-trabajos" class="insignia" hidden></i> ▾</button>
       <div class="desc-panel" id="desc-panel" hidden>
         <button type="button" data-ir="karaoke" title="Cantar: elegir una canción y puntuar con el micrófono">🎤 Karaoke</button>
+        <button type="button" data-ir="fiesta" title="Turnos y canciones al azar entre los que juegan">🎉 Fiesta</button>
         <button type="button" data-ir="descargas" title="Bajar de YouTube y ver los trabajos">⬇️ Descargas</button>
         <button type="button" data-ir="editor" title="Editar canciones: letra, voces y recortes">✏️ Editor</button>
       </div>
@@ -64,6 +65,9 @@
       <button class="inicio-gran" id="ini-descargas"><span class="ini-ico">⬇️</span><b>Descargas</b><small>Baja vídeos o listas de YouTube y mira el estado de los trabajos en curso.</small></button>
     </div>
   </div>
+
+  <!-- Fiesta -->
+  <div id="vista-fiesta" class="vista pagina" hidden></div>
 
   <!-- Canciones -->
   <div id="vista-canciones" class="vista pagina" hidden>
@@ -366,6 +370,7 @@
 </div>
 <script src="app.js"></script>
 <script src="karaoke.js"></script>
+<script src="fiesta.js"></script>
 <script src="ptr.js"></script>
 </body>
 </html>

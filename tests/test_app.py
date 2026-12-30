@@ -198,6 +198,11 @@ try:
     assert d("/api/youtube/credenciales", {"json": json.dumps({"installed": {"client_id": "i", "client_secret": "s", "auth_uri": "https://a", "token_uri": "https://t", "redirect_uris": ["http://localhost"]}})})["credenciales"] is True
     assert "client_id=i" in d("/api/youtube/enlace", {})["enlace"]
     assert d("/api/youtube/quitar", {})["credenciales"] is False
+    n0 = len(d("/api/canciones"))
+    d("/api/cancion/borrar", {"c": "../x"}, 404)
+    nom = d("/api/canciones")[0]["nombre"]
+    assert d("/api/cancion/borrar", {"c": nom})["ok"]                                    # se mueve a .papelera, no se borra
+    assert len(d("/api/canciones")) == n0 - 1 and os.path.isdir(os.path.join(canc, ".papelera")) and os.listdir(os.path.join(canc, ".papelera"))
     d("/api/auth/salir", {})
     d("/api/yo", esperado=401)
     print("OK: usuarios, 2FA, recuperación, ajustes, canciones, normalización y YouTube")

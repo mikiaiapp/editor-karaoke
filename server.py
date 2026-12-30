@@ -694,6 +694,16 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/cancion/borrar":
+            c = carpeta_segura(uid, d.get("c", ""))
+            if not c or not fichero_txt(c):
+                return self._json({"error": "canción no encontrada"}, 404)
+            papelera = os.path.join(raiz(uid), ".papelera")
+            os.makedirs(papelera, exist_ok=True)
+            destino = os.path.join(papelera, os.path.basename(c) + "__" + time.strftime("%Y%m%d-%H%M%S"))
+            shutil.move(c, destino)      # nunca se borra de verdad: se mueve a la papelera de la biblioteca
+            _cache_lista.clear()
+            return self._json({"ok": True, "papelera": os.path.basename(destino)})
         if ruta == "/api/favorita":
             if not carpeta_segura(uid, d["c"]):
                 raise ValueError("canción no encontrada")

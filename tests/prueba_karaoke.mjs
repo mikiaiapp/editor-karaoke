@@ -60,5 +60,20 @@ t('la mitad de cada frase no da el bonus de frase (<90 %)', d.frases === 0);
 // --- Voces de un dúo
 const duo = { cantantes: ['A', 'B'], lineas: [{ voz: 1, notas: [{ t: ':', ini: 0, dur: 5, tono: 0, txt: 'x' }] }, { voz: 2, notas: [{ t: ':', ini: 10, dur: 5, tono: 0, txt: 'y' }] }, { voz: 3, notas: [{ t: ':', ini: 20, dur: 5, tono: 0, txt: 'z' }] }] };
 t('dúo: la voz 1 canta sus frases y las comunes', K.lineasDe(duo, 1).length === 2 && K.lineasDe(duo, 2).length === 2 && K.lineasDe(duo, 0).length === 3);
+// --- dibujo: no debe lanzar errores con notas, cantado, doradas, dúo y los tres modos de letra
+{
+  const ordenes = []; const gm = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (k === 'measureText' ? (s) => ({ width: String(s).length * 10 }) : () => { ordenes.push(k); })), set: (o, k, v) => { o[k] = v; return true; } });
+  const E = K._estado;
+  const nota = (i, f, tono, peso = 1, tipo = ':') => ({ inicio: i, fin: f, largo: f - i, tono, peso, tipo, texto: 'la ' });
+  const mk = (color) => { const ls = [{ notas: [nota(0, 4, 0), nota(4, 8, 2, 2, '*'), nota(8, 12, 4, 0, 'F')] }, { notas: [nota(20, 24, 1), nota(24, 28, 3)] }]; const punt = new K.Puntuador(ls, 2); for (let b = 0; b < 12; b++) punt.alimentar(b, b < 8 ? ls[0].notas[b < 4 ? 0 : 1].tono : 9);
+    return { nombre: 'A', canal: 0, color, lineas: ls, punt, tono: 3, tonoMs: 0, sonando: true, puntos: 0, sigLinea: 0, media: 0.5, cuenta: 1, onda: Array(24).fill(0.1), razon: 0.8, msgDesde: 0, msgHasta: 0, msg: '¡Muy bien!', racha: 0, mejorRacha: 0, lo: -1, hi: 6 }; };
+  Object.assign(E, { bpm: 300, gap: 0, desfase: 0, latencia: 150, ultimoFin: 28, ultimaPuntuacion: 0, modoLetra: 'completa', pausa: false, fin: false, jugando: true, audio: { src: 'x', duration: 10, currentTime: 0.5, paused: false }, video: {} });
+  for (const jug of [[mk('#0ff')], [mk('#0ff'), mk('#f0f')]]) for (const modo of ['completa', 'huecos', 'oculta']) {
+    E.jug = jug; E.modoLetra = modo; E.lienzoPrueba = [gm, 1280, 720];
+    let err = null; try { for (const ms of [100, 800, 1500, 4000]) K._dibujar(ms, 100); } catch (e) { err = e; }
+    t(`dibujo con ${jug.length} jugador(es) y letra ${modo}` + (err ? ' → ' + err.message : ''), !err);
+  }
+}
+
 console.log(`\n${ok} correctas, ${fail} fallidas`);
 process.exit(fail ? 1 : 0);
