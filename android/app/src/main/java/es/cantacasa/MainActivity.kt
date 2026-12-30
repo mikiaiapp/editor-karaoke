@@ -193,7 +193,8 @@ class MainActivity : Activity() {
             addView(search, LinearLayout.LayoutParams(0, -1, 1f))
         }
         search.setOnFocusChangeListener { _, focused ->
-            box.background = if (focused) rounded(0x66FFFFFF, YELLOW) else rounded(0x33FFFFFF)
+            // Con el foco, el mismo marco amarillo y fondo que el resto de botones
+            box.background = if (focused) rounded(0xFFD81B60.toInt(), YELLOW).apply { setStroke(dp(5), YELLOW) } else rounded(0x33FFFFFF)
         }
         filters.addView(box, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) })
         root.addView(bar)
