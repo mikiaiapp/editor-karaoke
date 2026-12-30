@@ -410,3 +410,11 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
   #seleccion{margin:0}
 }
 .kp-sel{display:flex;gap:8px}.kp-sel select{flex:1;min-width:0}.kp-sel button{flex:none;white-space:nowrap}
+
+/* selector de modo (Karaoke / Editor) junto al logotipo */
+.selector-modo{display:flex;background:rgba(0,0,0,.35);border:2px solid var(--borde);border-radius:18px;padding:3px;gap:3px}
+.selector-modo button{padding:6px 14px;border-radius:14px;border-color:transparent;background:transparent;font-weight:600}
+.selector-modo button.activo{background:var(--ama);color:#2a0a52}
+.selector-modo button:not(.activo):hover{background:rgba(255,255,255,.14)}
+@media (max-width:820px){.selector-modo button span{display:none}.selector-modo button{padding:6px 10px}}
+@media (max-width:520px){#barra-sup .logo span{display:none}}

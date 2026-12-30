@@ -31,6 +31,7 @@ function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes"]) $("vista-" + v).hidden = v !== nombre;
   $("aviso-karaoke").hidden = !(nombre === "canciones" && S.modo === "karaoke");
+  document.querySelectorAll(".selector-modo button").forEach((b) => b.classList.toggle("activo", nombre !== "inicio" && b.dataset.modo === S.modo));
   const activa = nombre === "editor" ? "canciones" : nombre;
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
   if (nombre !== "editor") $("video").pause();
@@ -172,7 +173,12 @@ const alElegir = (nombre) => (S.modo === "karaoke" ? Karaoke.preparar(nombre) : 
 $("azar").onclick = () => { const ls = filtradas(); if (ls.length) alElegir(ls[Math.floor(Math.random() * ls.length)].nombre); };
 $("ini-karaoke").onclick = () => { S.modo = "karaoke"; vista("canciones"); };
 $("ini-editor").onclick = () => { S.modo = "editor"; vista("canciones"); };
-$("ak-editor").onclick = () => { S.modo = "editor"; vista("canciones"); };
+function ponerModo(m) {
+  if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+  if (S.vista === "editor") marcarSucio(false);
+  S.modo = m; vista("canciones");
+}
+document.querySelectorAll(".selector-modo button").forEach((b) => { b.onclick = () => ponerModo(b.dataset.modo); });
 
 // ---------- Abrir ----------
 async function abrir(nombre) {

@@ -35,7 +35,11 @@
 <!-- ===== Aplicación ===== -->
 <div id="app" hidden>
   <header id="barra-sup">
-    <div class="logo">🎤 <span>UltraStar</span> <b>Editor Karaoke</b></div>
+    <div class="logo" title="UltraStar Editor Karaoke">🎤 <span>UltraStar</span></div>
+    <div class="selector-modo" role="group" aria-label="Modo">
+      <button id="modo-karaoke" data-modo="karaoke" title="Cantar: elegir una canción y puntuar con el micrófono">🎤 <span>Karaoke</span></button>
+      <button id="modo-editor" data-modo="editor" title="Editar canciones: letra, voces, recortes y descargas">✏️ <span>Editor</span></button>
+    </div>
     <nav>
       <button data-vista="inicio" class="activa">🏠 <span>Inicio</span></button>
       <button data-vista="canciones">🎵 <span>Canciones</span></button>
@@ -60,7 +64,7 @@
 
   <!-- Canciones -->
   <div id="vista-canciones" class="vista pagina" hidden>
-    <div id="aviso-karaoke" class="aviso-modo" hidden>🎤 <b>Modo karaoke:</b> elige la canción que quieres cantar. <button id="ak-editor">Cambiar al editor</button></div>
+    <div id="aviso-karaoke" class="aviso-modo" hidden>🎤 <b>Modo karaoke:</b> elige la canción que quieres cantar.</div>
     <div id="bienvenida" class="tarjeta-ancha" hidden>
       <div class="icono-grande">📁</div>
       <h2>Elige tus carpetas</h2>
