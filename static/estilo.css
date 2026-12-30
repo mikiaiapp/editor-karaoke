@@ -459,6 +459,10 @@ button.logo{background:transparent;border:0;color:#fff;padding:4px 6px;cursor:po
 .desc-panel[hidden]{display:none}
 .desc-panel button{text-align:left;border-color:transparent;background:transparent}
 #desc-menu.activa{background:var(--ama);color:#2a0a52}
-@media (max-width:1150px){#desc-menu span{display:none}}
+
 @media (max-width:900px){#barra-sup .logo span{display:inline}}
 @media (max-width:520px){#barra-sup .logo span{display:none}}
+.desc-panel button.activo{background:var(--ama);color:#2a0a52}
+#desc-menu{font-weight:700;font-size:16px}
+@media (max-width:1150px){#desc-txt{display:inline!important}}
+@media (max-width:420px){#desc-txt{display:none!important}}

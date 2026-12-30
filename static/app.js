@@ -31,9 +31,11 @@ function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos"]) $("vista-" + v).hidden = v !== nombre;
   $("aviso-karaoke").hidden = !(nombre === "canciones" && S.modo === "karaoke");
-  document.querySelectorAll(".selector-modo button").forEach((b) => b.classList.toggle("activo", nombre !== "inicio" && b.dataset.modo === S.modo));
   const activa = nombre === "editor" ? "canciones" : nombre;
-  $("desc-menu").classList.toggle("activa", nombre === "descargas");
+  const sec = nombre === "descargas" ? "descargas" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
+  const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Menú"];
+  $("desc-ico").textContent = ET[0]; $("desc-txt").textContent = ET[1]; $("desc-menu").classList.toggle("activa", !!sec);
+  document.querySelectorAll("#desc-panel button").forEach((b) => b.classList.toggle("activo", b.dataset.ir === sec));
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
   if (nombre !== "editor") $("video").pause();
   if (nombre === "descargas") pintarTrabajos();
@@ -187,9 +189,8 @@ function ponerModo(m) {
 }
 $("logo-inicio").onclick = () => vista("inicio");
 $("desc-menu").onclick = (e) => { e.stopPropagation(); const p = $("desc-panel"); p.hidden = !p.hidden; $("desc-menu").setAttribute("aria-expanded", String(!p.hidden)); };
-document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; vista(b.dataset.ir); }; });
+document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; if (b.dataset.ir === "descargas") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("descargas"); } else ponerModo(b.dataset.ir); }; });
 document.addEventListener("click", () => { $("desc-panel").hidden = true; });
-document.querySelectorAll(".selector-modo button").forEach((b) => { b.onclick = () => ponerModo(b.dataset.modo); });
 
 // ---------- Vídeo: el navegador solo reproduce H.264/VP8/VP9/AV1; el resto se convierte en el servidor una vez ----------
 async function resolverVideo(nombre, alProgreso, activo) {
