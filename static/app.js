@@ -30,7 +30,6 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos"]) $("vista-" + v).hidden = v !== nombre;
-  $("aviso-karaoke").hidden = !(nombre === "canciones" && S.modo === "karaoke");
   const activa = nombre === "editor" ? "canciones" : nombre;
   const sec = nombre === "descargas" ? "descargas" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
   const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Menú"];
