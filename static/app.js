@@ -453,7 +453,7 @@ const pantallaPequena = matchMedia("(max-width: 1000px)");
 function colocarBloques() {
   const k = $("karaoke"), s = $("seleccion"), der = $("col-der");
   if (pantallaPequena.matches) { $("reproductor").append(k); $("fijo").append(s); }
-  else { der.insertBefore(k, der.firstChild); der.insertBefore(s, $("lineas")); }
+  else { der.insertBefore(k, der.firstChild); der.insertBefore(s, $("cab-letra")); }
 }
 pantallaPequena.addEventListener("change", colocarBloques);
 colocarBloques();

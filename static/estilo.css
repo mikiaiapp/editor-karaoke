@@ -265,3 +265,11 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
   #col-der #seleccion{position:static;flex:none}
   #col-der #lineas{flex:1;min-height:0;overflow-y:auto;align-content:start;padding-right:4px}
 }
+
+/* cabecera fija de la lista de frases: dúo, nombres de los cantantes y marcado en vivo */
+#cab-letra{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--cristal);border:2px solid var(--borde);border-radius:14px;padding:8px 12px;margin-bottom:8px}
+#cab-letra .check{margin:0}
+#cab-letra #cantantes{display:flex;gap:10px;flex-wrap:wrap}
+#cab-letra #cantantes label{display:flex;gap:6px;align-items:center}
+#cab-letra #cantantes input{width:140px;padding:6px 10px}
+@media (min-width:1001px){#col-der #cab-letra{flex:none;margin-bottom:0}}

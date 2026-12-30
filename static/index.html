@@ -92,12 +92,6 @@
     </div>
     <div id="barra">
       <label>⏩ <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select>×</label>
-      <label class="check"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Es un dúo</label>
-      <span id="cantantes" hidden>
-        <label><i class="punto v1"></i><input id="cant1" placeholder="Voz 1"></label>
-        <label><i class="punto v2"></i><input id="cant2" placeholder="Voz 2"></label>
-      </span>
-      <label class="check" id="envivo-etq" hidden><input type="checkbox" id="envivo"><span class="sw"></span> ⌨️ Marcar en vivo (1 · 2 · 3)</label>
       <span class="espacio"></span>
       <button id="r-ini" title="Quita el vídeo, el audio y la letra desde el inicio hasta donde está la barra blanca">✂️ Quitar el principio hasta aquí</button>
       <button id="r-fin" title="Quita el vídeo, el audio y la letra desde donde está la barra blanca hasta el final">✂️ Quitar el final desde aquí</button>
@@ -126,6 +120,14 @@
       <div id="seleccion" hidden>
         <span id="nsel"></span>
         <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+      </div>
+      <div id="cab-letra">
+        <label class="check" title="Activa las dos voces: aparecen los botones 1 · 2 · ⇄ en cada frase y la canción se guarda con dos cantantes"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Dúo</label>
+        <span id="cantantes" hidden>
+          <label title="Nombre del primer cantante (se guarda en la canción)"><i class="punto v1"></i><input id="cant1" placeholder="Voz 1"></label>
+          <label title="Nombre del segundo cantante (se guarda en la canción)"><i class="punto v2"></i><input id="cant2" placeholder="Voz 2"></label>
+        </span>
+        <label class="check" id="envivo-etq" hidden title="Con el vídeo en marcha, las teclas 1 · 2 · 3 asignan la voz de la frase que suena"><input type="checkbox" id="envivo"><span class="sw"></span> ⌨️ Marcar en vivo (1 · 2 · 3)</label>
       </div>
       <ol id="lineas"></ol>
     </div>
