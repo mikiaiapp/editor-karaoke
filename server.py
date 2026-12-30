@@ -43,6 +43,66 @@ def carpeta_segura(uid, nombre):
     return ruta if os.path.dirname(ruta) == r and os.path.isdir(ruta) else None
 
 
+def fichero_real(carpeta, nombre):
+    """Nombre real de un fichero de la carpeta aunque difiera en mayúsculas o acentos (la app de Android lee por Windows/SMB, que no distingue)."""
+    import unicodedata
+    if not nombre:
+        return None
+    if os.path.isfile(os.path.join(carpeta, nombre)):
+        return nombre
+    clave = unicodedata.normalize("NFC", nombre).casefold()
+    try:
+        for f in os.listdir(carpeta):
+            if unicodedata.normalize("NFC", f).casefold() == clave:
+                return f
+    except OSError:
+        pass
+    return None
+
+
+def imagen_de_portada(carpeta, cab, txt):
+    """Carátula de la canción: la de #COVER; si falta o no existe, [CO].jpg o el jpg/png con el nombre del .txt; nunca el fondo [BG]."""
+    real = fichero_real(carpeta, cab.get("COVER"))
+    if real:
+        return real
+    base = os.path.splitext(os.path.basename(txt))[0]
+    for ext in (" [CO].jpg", " [CO].png", ".jpg", ".jpeg", ".png", ".webp"):
+        real = fichero_real(carpeta, base + ext)
+        if real:
+            return real
+    try:
+        for f in sorted(os.listdir(carpeta)):
+            b = f.lower()
+            if b.endswith((".jpg", ".jpeg", ".png", ".webp")) and "[bg]" not in b and "background" not in b and not f.startswith("."):
+                return f
+    except OSError:
+        pass
+    return None
+
+
+def cabeceras_rapidas(ruta):
+    """Líneas #CLAVE:valor del principio de un .txt (con BOM, líneas en blanco y Windows-1252)."""
+    try:
+        crudo = open(ruta, "rb").read(6000)
+    except OSError:
+        return {}
+    for cod in ("utf-8-sig", "cp1252"):
+        try:
+            texto = crudo.decode(cod)
+            break
+        except UnicodeDecodeError:
+            continue
+    cab = {}
+    for linea in texto.replace("\r", "").split("\n"):
+        if not linea.strip():
+            continue
+        if not linea.startswith("#"):
+            break
+        k, _, v = linea[1:].partition(":")
+        cab[k.strip().upper()] = v.strip()
+    return cab
+
+
 def fichero_txt(carpeta):
     t = sorted(f for f in os.listdir(carpeta) if f.lower().endswith(".txt") and not f.startswith("."))
     return os.path.join(carpeta, t[0]) if t else None
@@ -65,16 +125,10 @@ def listar(uid):
                 crudo = open(txt, "rb").read().replace(b"\r", b"")
             except OSError:
                 crudo = b""
-            cab = {}
-            for linea in crudo.decode("utf-8", "replace").split("\n"):
-                if not linea.startswith("#"):
-                    break
-                k, _, v = linea[1:].partition(":")
-                cab[k.strip().upper()] = v.strip()
-            cover = cab.get("COVER")
+            cab = cabeceras_rapidas(txt)
             _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
                                    "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
-                                   "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
+                                   "cover": imagen_de_portada(c, cab, txt)}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
     # «añadida»: igual que la app de karaoke: la primera vez que la biblioteca ve una canción; en la primera lectura de la biblioteca
     # no hay novedades (todo estaba ya) y después cada canción nueva cuenta desde el momento en que aparece.
@@ -98,8 +152,9 @@ def cancion(uid, nombre):
         return None
     modelo, cod = u.leer_fichero(txt)
     cab = dict((k, v) for k, v in modelo["cabeceras"])
-    medios = {k: cab.get(k.upper()) for k in ("video", "mp3", "instrumental", "cover")}
-    medios = {k: v for k, v in medios.items() if v and os.path.isfile(os.path.join(c, v))}
+    medios = {k: fichero_real(c, cab.get(k.upper())) for k in ("video", "mp3", "instrumental")}
+    medios["cover"] = imagen_de_portada(c, cab, txt)
+    medios = {k: v for k, v in medios.items() if v}
     return {"nombre": nombre, "fichero": os.path.basename(txt), "codificacion": cod, "medios": medios, "modelo": modelo}
 
 
@@ -342,7 +397,8 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta.startswith("/medio/"):
             nombre, _, fichero = ruta[len("/medio/"):].partition("/")
             c = carpeta_segura(uid, nombre)
-            f = c and os.path.realpath(os.path.join(c, fichero))
+            real = c and fichero_real(c, fichero)
+            f = c and real and os.path.realpath(os.path.join(c, real))
             if f and os.path.dirname(f) == c and os.path.isfile(f):
                 return self._fichero(f)
         return self._json({"error": "no encontrado"}, 404)
