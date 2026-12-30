@@ -766,7 +766,8 @@ async function recortar(modo) {
   v.pause();
   if (S.sucio) { await guardar(); if (S.sucio) return; }
   try {
-    const r = await api("/api/trabajos/recortar", modo === "ini" ? {c: S.nombre, ini: t} : {c: S.nombre, ini: 0, fin: t});
+    const rapido = $("r-rapido").checked;
+    const r = await api("/api/trabajos/recortar", Object.assign(modo === "ini" ? {c: S.nombre, ini: t} : {c: S.nombre, ini: 0, fin: t}, {rapido}));
     $("r-ini").disabled = $("r-fin").disabled = true;
     vigilarRecorte(r.id, S.nombre);
   } catch (e) { $("r-estado").textContent = "⚠️ " + e.message; }

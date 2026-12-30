@@ -188,16 +188,73 @@ def _tramo(t):
     return "%d frases nuevas (%d palabras)" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
 
 
+def _ffprobe():
+    from shutil import which
+    return which("ffprobe")
+
+
+def _keyframe_antes(origen, ini):
+    """Segundo del último fotograma clave del vídeo que no pasa de `ini` (None si no se puede saber)."""
+    fp = _ffprobe()
+    if not fp:
+        return None
+    r = subprocess.run([fp, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0",
+                        "-read_intervals", "%.3f%%%.3f" % (max(0.0, ini - 15), ini + 0.5), origen], capture_output=True, text=True)
+    claves = []
+    for l in r.stdout.splitlines():
+        p = l.split(",")
+        if len(p) >= 2 and "K" in p[1]:
+            try:
+                x = float(p[0])
+            except ValueError:
+                continue
+            if x <= ini + 0.001:
+                claves.append(x)
+    return max(claves) if claves else None
+
+
+def _duracion(ff, ruta):
+    out = subprocess.run([ff, "-i", ruta], capture_output=True, text=True).stderr
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else None
+
+
+def _ffmpeg_con_progreso(cmd, tid, total, etiqueta):
+    """Lanza ffmpeg, muestra el porcentaje y permite cancelar. Devuelve (código, últimas líneas de error)."""
+    p = subprocess.Popen(cmd[:1] + ["-progress", "pipe:1", "-nostats"] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+    ultimo = 0.0
+    for l in p.stdout:
+        if tid in _cancelar:
+            p.kill()
+            break
+        if l.startswith("out_time_us=") and total:
+            try:
+                x = int(l.split("=")[1]) / 1e6
+            except ValueError:
+                continue
+            if x - ultimo > 2:
+                ultimo = x
+                _log(tid, "%s — %d %%" % (etiqueta, min(99, int(x * 100 / total))))
+    p.wait()
+    return p.returncode, (p.stderr.read() or "")[-300:]
+
+
 def _recorte(t):
     """Quita el principio y/o el final de una canción: recorta el vídeo, el audio y el instrumental con ffmpeg y reajusta la letra.
+    Modo rápido (por defecto): el vídeo se copia sin recodificar, empezando en el fotograma clave anterior al punto pedido (hasta unos segundos
+    antes); el audio y la letra se alinean con ese mismo instante. Modo exacto: recodifica el vídeo (lento sin tarjeta gráfica).
     Antes guarda una copia de los originales y del .txt en DATA_DIR/copias/<usuario>/<canción>/recorte-<fecha>."""
     import shutil
     d = t["datos"]
     carpeta, ini, fin = d["cancion_ruta"], float(d["ini"]), d.get("fin")
     fin = float(fin) if fin not in (None, "") else None
+    rapido = d.get("rapido", True)
     txts = sorted(f for f in os.listdir(carpeta) if f.lower().endswith(".txt") and not f.startswith("."))
     if not txts:
         raise RuntimeError("La canción no tiene fichero .txt.")
+    for f in os.listdir(carpeta):                        # restos de un recorte interrumpido
+        if ".recortando." in f:
+            os.remove(os.path.join(carpeta, f))
     txt = os.path.join(carpeta, txts[0])
     modelo, cod = u.leer_fichero(txt)
     if modelo.get("relativo"):
@@ -206,38 +263,59 @@ def _recorte(t):
     medios = [(k, cab[k]) for k in ("VIDEO", "MP3", "INSTRUMENTAL") if cab.get(k) and os.path.isfile(os.path.join(carpeta, cab[k]))]
     if not medios:
         raise RuntimeError("La canción no tiene vídeo ni audio que recortar.")
+    ff = herramientas.ffmpeg()
+    ini_real, copia_video = ini, False
+    video = next((os.path.join(carpeta, f) for k, f in medios if k == "VIDEO"), None)
+    if rapido and video and ini > 0:
+        kf = _keyframe_antes(video, ini)
+        if kf is not None and ini - kf <= 15:
+            ini_real, copia_video = kf, True
+    elif rapido and video and ini == 0:
+        copia_video = True                               # solo se corta el final: no hace falta recodificar
     respaldo = os.path.join(DATOS, "copias", str(t["usuario_id"]), d["cancion"], "recorte-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(respaldo, exist_ok=True)
     for _, f in medios:
         shutil.copy2(os.path.join(carpeta, f), respaldo)
     shutil.copy2(txt, respaldo)
-    ff = herramientas.ffmpeg()
     nuevos = []
     try:
         for i, (clave, f) in enumerate(medios):
-            _log(t["id"], "recortando %s (%d/%d)" % (f, i + 1, len(medios)))
+            etiqueta = "recortando %s (%d/%d)" % (f, i + 1, len(medios))
+            _log(t["id"], etiqueta)
             origen = os.path.join(carpeta, f)
             base, ext = os.path.splitext(f)
             tmp = os.path.join(carpeta, base + ".recortando" + ext)
-            cmd = [ff, "-y", "-v", "error", "-ss", "%.3f" % ini] + (["-t", "%.3f" % (fin - ini)] if fin is not None else []) + ["-i", origen]
-            if clave == "VIDEO":
+            total = _duracion(ff, origen)
+            largo = (fin - ini_real) if fin is not None else ((total - ini_real) if total else None)
+            cmd = [ff, "-y", "-v", "error", "-ss", "%.3f" % ini_real] + (["-t", "%.3f" % (fin - ini_real)] if fin is not None else []) + ["-i", origen]
+            if clave == "VIDEO" and copia_video:
+                cmd += ["-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]
+            elif clave == "VIDEO":
                 cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+            elif rapido:
+                cmd += ["-vn", "-c:a", "copy"]                # mp3 sin recodificar: el corte cae en un fotograma de audio (26 ms)
             else:
                 cmd += ["-vn", "-c:a", "libmp3lame", "-b:a", "192k"]
-            r = subprocess.run(cmd + [tmp], capture_output=True, text=True)
-            if r.returncode != 0 or not os.path.exists(tmp):
-                raise RuntimeError("ffmpeg falló con %s: %s" % (f, (r.stderr or "")[-200:]))
-            nuevos.append((tmp, origen))
+            codigo, err = _ffmpeg_con_progreso(cmd + [tmp], t["id"], largo, etiqueta)
             if t["id"] in _cancelar:
                 raise RuntimeError("Cancelado")
+            if codigo != 0 or not os.path.exists(tmp):
+                raise RuntimeError("ffmpeg falló con %s: %s" % (f, err))
+            nuevos.append((tmp, origen))
     except Exception:
         for tmp, _ in nuevos:
             try:
                 os.remove(tmp)
             except OSError:
                 pass
+        for f in os.listdir(carpeta):
+            if ".recortando." in f:
+                try:
+                    os.remove(os.path.join(carpeta, f))
+                except OSError:
+                    pass
         raise
-    modelo, quitadas = u.recortar_modelo(modelo, ini, fin)
+    modelo, quitadas = u.recortar_modelo(modelo, ini_real, fin)
     if not modelo["lineas"]:
         for tmp, _ in nuevos:
             os.remove(tmp)
@@ -247,8 +325,9 @@ def _recorte(t):
     antes = os.stat(txt)
     u.escribir_fichero(txt, modelo, cod)
     os.utime(txt, (antes.st_atime, antes.st_mtime))
-    db.trabajo_set(t["id"], datos=dict(d, resultado={"quitadas": quitadas, "quedan": len(modelo["lineas"]), "copia": respaldo}))
-    return "Recortada: se quitaron %d frases y quedan %d. Copia de los originales en la carpeta de copias." % (quitadas, len(modelo["lineas"]))
+    db.trabajo_set(t["id"], datos=dict(d, resultado={"quitadas": quitadas, "quedan": len(modelo["lineas"]), "copia": respaldo, "inicio_real": ini_real, "rapido": copia_video}))
+    extra = " (corte rápido: empieza %.1f s antes de lo pedido)" % (ini - ini_real) if copia_video and ini_real < ini - 0.05 else ""
+    return "Recortada: se quitaron %d frases y quedan %d%s. Copia de los originales en la carpeta de copias." % (quitadas, len(modelo["lineas"]), extra)
 
 
 def _instalar(t):

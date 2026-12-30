@@ -396,7 +396,7 @@ class Manejador(BaseHTTPRequestHandler):
             fin = float(d["fin"]) if d.get("fin") not in (None, "") else None
             if ini < 0 or (ini == 0 and fin is None) or (fin is not None and fin - ini < 5):
                 raise ValueError("Indica qué parte quitar (debe quedar al menos 5 segundos).")
-            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin}
+            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "rapido": bool(d.get("rapido", True))}
             que = ("el principio hasta %ds" % ini) if fin is None else (("el final desde %ds" % fin) if ini == 0 else "fuera de %d–%ds" % (ini, fin))
             return self._json({"id": trabajos.encolar(uid, "recorte", "Recortar %s (%s)" % (d["c"][:40], que), datos)})
         if ruta == "/api/trabajos/cancelar":
