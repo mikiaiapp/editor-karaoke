@@ -40,7 +40,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--entrada", type=Path, help="carpeta con los vídeos a convertir")
     p.add_argument("--salida", type=Path, help="carpeta donde se crean las canciones UltraStar")
-    p.add_argument("--local", type=Path, default=Path(os.environ.get("LOCALAPPDATA", str(here))) / "EditorKaraoke")
+    p.add_argument("--local", type=Path, default=Path(os.environ.get("LOCALAPPDATA", str(here))) / "UltraStarEditorKaraoke")
     p.add_argument("--modelo", default=None, help="modelo de Whisper (large-v3 con GPU, medium sin ella)")
     p.add_argument("--idioma", default="es", help="es, en, fr... o auto")
     p.add_argument("--cpu", action="store_true")
@@ -534,7 +534,7 @@ def process(video, tools):
     headers = [("TITLE", title), ("ARTIST", artist),
                ("LANGUAGE", {"es": "Español", "en": "English"}.get(language, language)),
                ("MP3", f"{name}.mp3"), ("INSTRUMENTAL", f"{name} [INSTR].mp3"), ("VIDEO", f"{name}{ext}"),
-               ("COVER", f"{name} [CO].jpg"), ("CREATOR", "Editor Karaoke")]
+               ("COVER", f"{name} [CO].jpg"), ("CREATOR", "UltraStar Editor Karaoke")]
     (out / f"{name}.txt").write_text(ultrastar(headers, notes, singers), encoding="utf-8")
 
     final = free_folder(args.salida, name)

@@ -19,7 +19,7 @@ import bcrypt
 
 import db
 
-NOMBRE_APP = "Editor Karaoke"
+NOMBRE_APP = "UltraStar Editor Karaoke"
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 APP_URL = os.environ.get("APP_URL", "http://localhost:8097").rstrip("/")
 COOKIE = "ek_sesion"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Editor Karaoke: servidor web. Sirve la interfaz, los medios de cada canción (con Range) y la API: usuarios, ajustes,
+"""UltraStar Editor Karaoke: servidor web. Sirve la interfaz, los medios de cada canción (con Range) y la API: usuarios, ajustes,
 edición de canciones UltraStar, descargas de YouTube y trabajos de procesado. Dependencias: bcrypt y qrcode (+ yt-dlp)."""
 import json
 import mimetypes
@@ -160,7 +160,7 @@ def validar_carpeta(ruta):
 # ---------- HTTP ----------
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "EditorKaraoke"
+    server_version = "UltraStarEditorKaraoke"
 
     def log_message(self, fmt, *a):
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % a))
@@ -423,7 +423,7 @@ def main():
     trabajos.iniciar()
     srv = ThreadingHTTPServer(("0.0.0.0", PUERTO), Manejador)
     srv.daemon_threads = True
-    print("Editor Karaoke en el puerto %d" % PUERTO, flush=True)
+    print("UltraStar Editor Karaoke en el puerto %d" % PUERTO, flush=True)
     srv.serve_forever()
 
 

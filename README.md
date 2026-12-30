@@ -1,6 +1,6 @@
-# 🎤 Editor Karaoke
+# 🎤 UltraStar Editor Karaoke
 
-Aplicación web para **crear, revisar y corregir canciones de karaoke en formato UltraStar** (un `.txt` con la letra y las notas, más el vídeo y el audio). Descarga vídeos de YouTube, los convierte en canciones y te deja repasarlas en el navegador, con el vídeo y la letra moviéndose a la vez.
+**UltraStar Editor Karaoke** es una aplicación web para **crear, revisar y corregir canciones de karaoke en formato UltraStar** (un `.txt` con la letra y las notas, más el vídeo y el audio). Descarga vídeos de YouTube, los convierte en canciones y te deja repasarlas en el navegador, con el vídeo y la letra moviéndose a la vez.
 
 Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspberry Pi potente…) al que entras desde cualquier dispositivo de tu red.
 

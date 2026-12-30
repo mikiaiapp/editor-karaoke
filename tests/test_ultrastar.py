@@ -26,7 +26,7 @@ for f in sorted(glob.glob(raiz + "/*/*.txt")):
         t = open(f, encoding="utf-8-sig").read()
     except UnicodeDecodeError:
         continue
-    if "#CREATOR:Karaoke Miki" not in t and "#CREATOR:Editor Karaoke" not in t:
+    if "#CREATOR:Karaoke Miki" not in t and "#CREATOR:UltraStar Editor Karaoke" not in t and "#CREATOR:Editor Karaoke" not in t:
         continue
     tot += 1
     m = u.leer(t)

@@ -1,6 +1,6 @@
 {
-  "name": "Editor Karaoke",
-  "short_name": "Karaoke",
+  "name": "UltraStar Editor Karaoke",
+  "short_name": "UltraStar",
   "description": "Crea y corrige canciones de karaoke en formato UltraStar",
   "start_url": "/",
   "scope": "/",
