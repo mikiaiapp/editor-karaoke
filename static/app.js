@@ -32,6 +32,7 @@ function vista(nombre) {
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos", "fiesta"]) $("vista-" + v).hidden = v !== nombre;
   document.body.dataset.modo = S.modo;
   $("f-fiesta").hidden = S.modo !== "karaoke"; $("f-azar").hidden = S.modo !== "karaoke"; $("azar").hidden = true;
+  document.querySelector('#barra-sup nav [data-vista="puntos"]').hidden = !(["canciones", "puntos", "fiesta"].includes(nombre) && S.modo === "karaoke");
   const activa = nombre === "editor" ? "canciones" : nombre;
   const sec = nombre === "descargas" ? "descargas" : nombre === "fiesta" ? "karaoke" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
   const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], fiesta: ["🎉", "Fiesta"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Inicio"];
