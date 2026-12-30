@@ -134,6 +134,31 @@ def id_cancion(uid, ruta):
     return carp if (not t or fich == t[0] or "/" in fich) else carp + "::" + os.path.splitext(fich)[0]
 
 
+_novedades_hash = {}
+
+
+def _publicar_novedades(raiz_, res):
+    """Escribe _novedades.json («carpeta/fichero.txt» → fecha de alta en ms) en la carpeta de canciones: la app de Android TV usa las mismas fechas, así «Novedades» es igual en las dos."""
+    try:
+        datos = {}
+        for c in res:
+            carp, var = partir(c["nombre"])
+            txt = os.path.basename(fichero_txt(os.path.join(raiz_, carp), var) or "")
+            if txt:
+                datos[carp + "/" + txt] = int(c["anadida"] * 1000)
+        cuerpo = json.dumps({"version": 1, "canciones": datos}, ensure_ascii=False, sort_keys=True)
+        if _novedades_hash.get(raiz_) == hash(cuerpo):
+            return
+        destino = os.path.join(raiz_, "_novedades.json")
+        tmp = destino + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(cuerpo)
+        os.replace(tmp, destino)
+        _novedades_hash[raiz_] = hash(cuerpo)
+    except OSError:
+        pass
+
+
 def listar(uid):
     r = raiz(uid)
     if not r or not os.path.isdir(r):
@@ -178,6 +203,7 @@ def listar(uid):
             db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
         c["anadida"] = vistas[c["nombre"]]
         c["fav"] = c["nombre"] in favs
+    _publicar_novedades(r, res)
     return res
 
 

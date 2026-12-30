@@ -208,6 +208,8 @@ try:
     assert ids == ["Dos versiones", "Dos versiones::Dos versiones [MULTI]"], ids
     assert d("/api/cancion?c=" + urllib.parse.quote(ids[1]))["fichero"] == "Dos versiones [MULTI].txt"
     assert d("/api/cancion/borrar", {"c": ids[1]})["ok"] and os.path.isfile(os.path.join(c3, "Dos versiones.txt")) and not os.path.exists(os.path.join(c3, "Dos versiones [MULTI].txt"))
+    nov = json.load(open(os.path.join(canc, "_novedades.json")))["canciones"]                    # fechas de alta compartidas con la app de Android
+    assert any(k.endswith(".txt") for k in nov), nov
     n0 = len(d("/api/canciones"))
     d("/api/cancion/borrar", {"c": "../x"}, 404)
     nom = d("/api/canciones")[0]["nombre"]
