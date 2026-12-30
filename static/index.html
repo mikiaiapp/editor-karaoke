@@ -20,6 +20,10 @@
   <form id="auth-form" class="tarjeta">
     <div class="logo grande">🎤 <span>UltraStar</span> <b>Editor Karaoke</b></div>
     <p id="auth-msg" class="msg"></p>
+    <div id="pk-bloque">
+      <button type="button" id="pk-entrar" class="gran pk-btn" disabled>🔐 Entrar con Face ID / huella</button>
+      <p id="pk-estado" class="pk-estado"></p>
+    </div>
     <label id="auth-correo-b">📧 Correo <input id="auth-correo" type="email" autocomplete="username" required></label>
     <label id="auth-clave-b"><span id="auth-clave-t">🔑 Contraseña</span> <input id="auth-clave" type="password" autocomplete="current-password"></label>
     <label id="auth-codigo-b" hidden>🔢 Código de tu app autenticadora <input id="auth-codigo" inputmode="numeric" autocomplete="one-time-code"></label>
@@ -100,9 +104,11 @@
     <div id="r-estado" class="estado"></div>
     <details id="tramo" class="caja">
       <summary>🔍 Reconocer de nuevo un tramo</summary>
-      <div class="fila">
+      <div class="fila tiempos">
         <button id="t-ini" type="button">📍 Inicio aquí</button><input id="t-ini-v" type="number" step="0.1" min="0" placeholder="inicio (s)">
         <button id="t-fin" type="button">🏁 Fin aquí</button><input id="t-fin-v" type="number" step="0.1" min="0" placeholder="fin (s)">
+      </div>
+      <div class="fila">
         <label>🧠 <select id="t-modelo"><option value="">Modelo de Ajustes</option><option value="medium">Medio (rápido)</option><option value="large-v3">Grande (preciso, lento sin GPU)</option></select></label>
         <button id="t-ir" class="principal" type="button">▶ Reconocer</button>
       </div>
@@ -206,6 +212,11 @@
       <h2>🔐 Mi cuenta</h2>
       <div class="fila"><strong id="c-correo"></strong></div>
       <details><summary>🔑 Cambiar la contraseña</summary><div class="fila"><input id="c-actual" type="password" placeholder="Contraseña actual"><input id="c-nueva" type="password" placeholder="Nueva contraseña"><button id="c-cambiar">Cambiar</button></div></details>
+      <div class="pk-fila">
+        <label class="check"><input type="checkbox" id="pk-este" disabled><span class="sw"></span> 🔐 Face ID / huella en este dispositivo</label>
+        <p class="nota" id="pk-este-msg">Entra sin contraseña ni código con la clave de acceso de este dispositivo.</p>
+        <div id="pk-otros"></div>
+      </div>
       <details id="c-2fa"><summary>🛡️ Verificación en dos pasos</summary>
         <p class="estado" id="c-2fa-estado"></p>
         <div id="c-2fa-pasos" hidden><div id="c-qr"></div><p class="nota">Escanea el código con tu app (Google Authenticator, Authy, 1Password…) o escribe la clave <code id="c-secreto"></code>, y confirma con un código.</p></div>
@@ -217,6 +228,16 @@
       <label class="check"><input type="checkbox" id="ad-registro"><span class="sw"></span> Permitir que se registren usuarios nuevos</label>
       <p class="nota">El primer usuario es el administrador. Cada usuario tiene sus propias carpetas, trabajos y credenciales. Usuarios: <span id="ad-usuarios"></span></p>
     </section>
+  </div>
+</div>
+
+<!-- Oferta de clave de acceso tras entrar -->
+<div id="pk-oferta" hidden>
+  <div class="ventana pequena">
+    <div class="ventana-cab"><strong>🔐 Entrar con Face ID / huella</strong></div>
+    <p>¿Quieres entrar la próxima vez con la huella, Face ID o el PIN de este dispositivo, sin contraseña ni código?</p>
+    <p id="pk-oferta-msg" class="estado"></p>
+    <div class="ventana-pie"><button id="pk-oferta-no">Ahora no</button><button id="pk-oferta-nunca" title="No volver a preguntar en este dispositivo">No volver a preguntar</button><span class="espacio"></span><button id="pk-oferta-si" class="principal">Activar</button></div>
   </div>
 </div>
 

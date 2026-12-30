@@ -61,7 +61,7 @@ def instalar(avance, cancelado):
     if not os.path.exists(py):
         paso("Creando el entorno", [sys.executable, "-m", "venv", VENV])
     paso("Actualizando pip", [py, "-m", "pip", "install", "-U", "pip", "wheel"])
-    paso("Instalando PyTorch (versión para procesador)", [py, "-m", "pip", "install", "torch", "torchaudio", "--index-url", "https://download.pytorch.org/whl/cpu"])
+    paso("Instalando PyTorch (versión para procesador)", [py, "-m", "pip", "install", "torch==2.5.1", "torchaudio==2.5.1", "--index-url", "https://download.pytorch.org/whl/cpu"])     # versiones probadas con Demucs 4.0.1
     paso("Instalando Whisper, Demucs y el resto", [py, "-m", "pip", "install", "-r", os.path.join(AQUI, "procesado", "requisitos.txt")])
     paso("Descargando los modelos", [py, os.path.join(AQUI, "procesado", "extraer.py"), "--preparar", "--local", os.path.join(DATOS, "procesado"), "--cpu"])
     open(MARCA, "w").write("ok\n")

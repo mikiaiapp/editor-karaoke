@@ -13,7 +13,7 @@ class ErrorApi extends Error { constructor(m, c) { super(m); this.codigo = c; } 
 async function api(ruta, datos) {
   const r = await fetch(ruta, datos !== undefined ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(datos)} : undefined);
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && !ruta.startsWith("/api/auth/")) { mostrarAcceso(); throw new ErrorApi("Sesión caducada", 401); }
+  if (r.status === 401 && !ruta.startsWith("/api/auth/") && !ruta.startsWith("/api/passkeys/login/")) { mostrarAcceso(); throw new ErrorApi("Sesión caducada", 401); }
   if (!r.ok) throw new ErrorApi(d.error || ("Error " + r.status), r.status);
   return d;
 }
@@ -580,6 +580,129 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+
+// ---------- Claves de acceso (Face ID / huella) ----------
+// Safari exige un gesto del usuario: el reto se pide ANTES del toque y navigator.credentials.* se llama sin ningún await previo.
+const PK = {
+  clave: "ultrastar_passkey_device", no: "ultrastar_passkey_no", login: null, reg: null,
+  soporta() { return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); },
+  id() { try { return localStorage.getItem(this.clave); } catch (e) { return null; } },
+  marcar(v) { try { v ? localStorage.setItem(this.clave, v) : localStorage.removeItem(this.clave); } catch (e) { /* */ } },
+  nunca() { try { return localStorage.getItem(this.no) === "1"; } catch (e) { return false; } },
+};
+const b64u = (buf) => { let s = ""; new Uint8Array(buf).forEach((x) => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const deB64u = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+function nombreDispositivo() {
+  const ua = navigator.userAgent || "", tactil = (navigator.maxTouchPoints || 0) > 1;
+  const d = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && tactil) ? "iPad" : /Android/.test(ua) ? "Android" : /Macintosh/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Dispositivo";
+  const n = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navegador";
+  return d + " · " + n;
+}
+const opcionesGet = (o) => Object.assign({}, o, {challenge: deB64u(o.challenge)});
+const opcionesCreate = (o) => Object.assign({}, o, {challenge: deB64u(o.challenge), user: Object.assign({}, o.user, {id: deB64u(o.user.id)}),
+  excludeCredentials: (o.excludeCredentials || []).map((c) => Object.assign({}, c, {id: deB64u(c.id)}))});
+function credencialJSON(c) {
+  const r = c.response, base = {id: c.id, rawId: b64u(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {}};
+  if (r.attestationObject) return Object.assign(base, {response: {clientDataJSON: b64u(r.clientDataJSON), attestationObject: b64u(r.attestationObject), transports: r.getTransports ? r.getTransports() : []}});
+  return Object.assign(base, {response: {clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature), userHandle: r.userHandle ? b64u(r.userHandle) : null}});
+}
+function estadoPK(msg) { $("pk-estado").textContent = msg || ""; }
+
+// Pantalla de acceso: botón en color si el dispositivo ya tiene la clave; atenuado y con una línea que explica por qué si no.
+async function prepararAccesoPK() {
+  const b = $("pk-entrar");
+  $("pk-bloque").hidden = AUTH.modo !== "acceso";
+  b.disabled = true; PK.login = null;
+  if (AUTH.modo !== "acceso") return;
+  if (!PK.soporta()) { estadoPK(window.isSecureContext ? "Este navegador no admite claves de acceso." : "Las claves de acceso necesitan una conexión segura (https)."); return; }
+  if (!PK.id()) { estadoPK("Face ID / huella no está activado en este dispositivo: actívalo después de entrar (Ajustes → Mi cuenta)."); return; }
+  estadoPK("Preparando…");
+  try { PK.login = await api("/api/passkeys/login/options", {}); } catch (e) { estadoPK("No se ha podido preparar el acceso con clave: " + e.message); return; }
+  b.disabled = false; estadoPK("");
+  if (!PK.auto) { PK.auto = true; entrarConClave(true); }          // con la clave activada se pide sola al abrir
+}
+function entrarConClave(auto) {
+  const o = PK.login;
+  if (!o) { estadoPK("Todavía no está listo; espera un momento."); return; }
+  estadoPK("Esperando a Face ID / huella…");
+  navigator.credentials.get({publicKey: opcionesGet(o.options)}).then(async (cred) => {
+    PK.login = null;
+    try {
+      await api("/api/passkeys/login/verify", {challengeId: o.challengeId, response: credencialJSON(cred)});
+      PK.marcar(cred.id);
+      await entrar();
+    } catch (e) {
+      if (/no reconocida/i.test(e.message)) { PK.marcar(null); estadoPK("Esta clave ya no está en el servidor: entra con la contraseña y vuelve a activarla."); }
+      else estadoPK("⚠️ " + e.message);
+      prepararAccesoPK();
+    }
+  }).catch((e) => {
+    estadoPK(e.name === "NotAllowedError" ? (auto ? "Pulsa el botón para entrar con Face ID / huella." : "Cancelado o sin respuesta del dispositivo.") : "⚠️ " + (e.message || e.name));
+    PK.login = null; PK.auto = true; prepararAccesoPK();
+  });
+}
+$("pk-entrar").onclick = () => entrarConClave(false);
+
+// Registro de la clave de este dispositivo (desde la oferta tras entrar o desde Ajustes)
+async function prepararRegistroPK() {
+  if (!PK.soporta()) return;
+  try { PK.reg = await api("/api/passkeys/register/options", {}); } catch (e) { PK.reg = null; }
+}
+function registrarClave(alTerminar) {
+  const o = PK.reg;
+  if (!o) { alTerminar(false, "Todavía no está listo; inténtalo de nuevo en un momento."); prepararRegistroPK(); return; }
+  navigator.credentials.create({publicKey: opcionesCreate(o)}).then(async (cred) => {
+    PK.reg = null;
+    try {
+      const r = await api("/api/passkeys/register/verify", {name: nombreDispositivo(), response: credencialJSON(cred)});
+      PK.marcar(cred.id || r.id); alTerminar(true, "");
+    } catch (e) { alTerminar(false, e.message); }
+  }).catch((e) => {
+    PK.reg = null;
+    if (e.name === "InvalidStateError") { PK.marcar(PK.id() || "1"); alTerminar(true, ""); }        // este dispositivo ya tenía la clave
+    else alTerminar(false, e.name === "NotAllowedError" ? "Cancelado o sin respuesta del dispositivo." : (e.message || e.name));
+  });
+}
+async function ofrecerPK() {
+  if (!PK.soporta() || PK.id() || PK.nunca()) return;
+  await prepararRegistroPK();
+  if (!PK.reg) return;
+  $("pk-oferta-msg").textContent = ""; $("pk-oferta").hidden = false;
+}
+$("pk-oferta-si").onclick = () => registrarClave((ok, msg) => { if (ok) { $("pk-oferta").hidden = true; } else $("pk-oferta-msg").textContent = "⚠️ " + msg; });
+$("pk-oferta-no").onclick = () => { $("pk-oferta").hidden = true; };
+$("pk-oferta-nunca").onclick = () => { try { localStorage.setItem(PK.no, "1"); } catch (e) { /* */ } $("pk-oferta").hidden = true; };
+
+// Ajustes → Mi cuenta: interruptor de este dispositivo y lista de los demás
+async function pintarClavesAjustes() {
+  const sw = $("pk-este"), msg = $("pk-este-msg"), cont = $("pk-otros");
+  cont.replaceChildren();
+  if (!PK.soporta()) { sw.disabled = true; sw.checked = false; msg.textContent = window.isSecureContext ? "Este navegador no admite claves de acceso." : "Las claves de acceso necesitan una conexión segura (https): abre la aplicación por su dirección https."; return; }
+  let lista = [];
+  try { lista = (await api("/api/passkeys")).passkeys; } catch (e) { return; }
+  const mia = PK.id();
+  if (mia && mia !== "1" && !lista.some((p) => p.id === mia)) { PK.marcar(null); }      // el servidor ya no la conoce
+  sw.disabled = false; sw.checked = !!PK.id();
+  msg.textContent = "Entra sin contraseña ni código con la clave de acceso de este dispositivo.";
+  lista.filter((p) => p.id !== PK.id()).forEach((p) => {
+    const b = el("button", {textContent: "🗑", title: "Eliminar esta clave"});
+    b.onclick = async () => { if (!confirm("¿Eliminar la clave de «" + p.name + "»?")) return; try { await fetch("/api/passkeys/" + encodeURIComponent(p.id), {method: "DELETE"}); } catch (e) { /* */ } pintarClavesAjustes(); };
+    cont.append(el("div", {className: "pk-disp"}, "📱 ", el("span", {textContent: p.name}), el("small", {textContent: p.lastUsed ? " · usada " + new Date(p.lastUsed * 1000).toLocaleDateString() : " · sin usar"}), el("span", {className: "espacio"}), b));
+  });
+  if (!PK.reg && !PK.id()) prepararRegistroPK();
+}
+$("pk-este").onchange = async () => {
+  const sw = $("pk-este"), msg = $("pk-este-msg");
+  if (sw.checked) {
+    sw.disabled = true;
+    registrarClave((ok, m) => { sw.disabled = false; sw.checked = ok; msg.textContent = ok ? "✅ Activada en este dispositivo." : "⚠️ " + m; pintarClavesAjustes(); });
+  } else {
+    const id = PK.id();
+    if (id && id !== "1") { try { await fetch("/api/passkeys/" + encodeURIComponent(id), {method: "DELETE"}); } catch (e) { /* */ } }
+    PK.marcar(null); msg.textContent = "Desactivada en este dispositivo."; pintarClavesAjustes();
+  }
+};
+
 // ---------- Acceso ----------
 const AUTH = {modo: "acceso", token2fa: null};
 function modoAuth(modo, msg) {
@@ -592,6 +715,7 @@ function modoAuth(modo, msg) {
   $("auth-clave-t").textContent = modo === "restablecer" ? "🔑 Nueva contraseña" : "🔑 Contraseña";
   $("auth-enviar").textContent = {acceso: "Entrar", registro: "Crear cuenta", olvide: "Enviar enlace", reenviar: "Reenviar", restablecer: "Cambiar contraseña", "2fa": "Verificar", verificar: "Continuar"}[modo];
   $("auth-enviar").hidden = modo === "verificar";
+  prepararAccesoPK();
 }
 function mostrarAcceso() { $("app").hidden = true; $("auth").hidden = false; if (!["registro", "restablecer", "verificar"].includes(AUTH.modo)) modoAuth("acceso", $("auth-msg").textContent); }
 $("auth-modo-registro").onclick = (e) => { e.preventDefault(); modoAuth(AUTH.modo === "registro" ? "acceso" : "registro"); };
@@ -631,6 +755,7 @@ async function entrar() {
   $("quien").textContent = "👤 " + S.yo.correo;
   vista("canciones");
   sondearTrabajos();
+  ofrecerPK();
 }
 
 // ---------- Descargas y trabajos ----------
@@ -717,6 +842,7 @@ async function cargarAjustes() {
   $("c-2fa-estado").textContent = S.yo.totp ? "🛡️ Activada" : "Desactivada";
   $("c-2fa-activar").hidden = S.yo.totp; $("c-2fa-quitar").hidden = !S.yo.totp;
   $("admin").hidden = !d.admin;
+  pintarClavesAjustes();
   if (d.admin) { $("ad-registro").checked = d.admin.registro_abierto; $("ad-usuarios").textContent = d.admin.usuarios.join(", "); }
 }
 $("a-canciones-b").onclick = async () => { const r = await elegirCarpeta($("a-canciones").value, "🎵 Carpeta de canciones"); if (r) $("a-canciones").value = r; };

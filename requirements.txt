@@ -1,3 +1,4 @@
 bcrypt>=4.0
 qrcode>=7.4
 yt-dlp
+webauthn==3.0.1

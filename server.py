@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import auth
 import db
 import herramientas
+import passkeys
 import trabajos
 import ultrastar as u
 import youtube
@@ -270,6 +271,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(r)
         if ruta == "/api/canciones":
             return self._json(listar(uid))
+        if ruta == "/api/passkeys":
+            return self._json(passkeys.listar(uid))
         if ruta == "/api/explorar":
             return self._json(explorar(q.get("ruta", [""])[0]))
         if ruta == "/api/cancion":
@@ -285,6 +288,26 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._fichero(f)
         return self._json({"error": "no encontrado"}, 404)
 
+    # ----- DELETE -----
+    def do_DELETE(self):
+        ruta = urllib.parse.unquote(urllib.parse.urlparse(self.path).path)
+        try:
+            origen = self.headers.get("Origin")
+            permitidos = {self.headers.get("Host"), self.headers.get("X-Forwarded-Host"), urllib.parse.urlparse(auth.APP_URL).netloc}
+            if origen and urllib.parse.urlparse(origen).netloc not in permitidos:
+                return self._json({"error": "Origen no permitido"}, 403)
+            us = self.usuario()
+            if not us:
+                return self._json({"error": "Sesión no iniciada"}, 401)
+            if ruta.startswith("/api/passkeys/"):
+                return self._json(passkeys.eliminar(us, ruta[len("/api/passkeys/"):]))
+            return self._json({"error": "no encontrado"}, 404)
+        except passkeys.ErrorPK as e:
+            return self._json({"error": str(e)}, e.codigo)
+        except Exception as e:
+            sys.stderr.write("error DELETE %s: %s %s\n" % (ruta, type(e).__name__, e))
+            return self._json({"error": "error interno"}, 500)
+
     # ----- POST -----
     def do_POST(self):
         ruta = urllib.parse.urlparse(self.path).path
@@ -297,13 +320,15 @@ class Manejador(BaseHTTPRequestHandler):
             if n > 5_000_000:
                 return self._json({"error": "demasiado grande"}, 413)
             d = json.loads(self.rfile.read(n) or b"{}")
+            if ruta.startswith("/api/passkeys/login/"):
+                return self._post_passkeys_acceso(ruta, d)
             if ruta.startswith("/api/auth/") and ruta != "/api/auth/cambiar":
                 return self._post_auth(ruta, d)
             us = self.usuario()
             if not us:
                 return self._json({"error": "Sesión no iniciada"}, 401)
             return self._post_privado(us, ruta, d)
-        except auth.ErrorAuth as e:
+        except (auth.ErrorAuth, passkeys.ErrorPK) as e:
             return self._json({"error": str(e)}, e.codigo)
         except (KeyError, ValueError, TypeError) as e:
             return self._json({"error": "petición no válida: %s" % (e if isinstance(e, ValueError) else type(e).__name__)}, 400)
@@ -335,8 +360,26 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json({"ok": True}, cookies=[self._cookie("", 0)])
         return self._json({"error": "no encontrado"}, 404)
 
+    def _post_passkeys_acceso(self, ruta, d):
+        if not passkeys.DISPONIBLE:
+            return self._json({"error": "Las claves de acceso no están disponibles en este servidor"}, 404)
+        if ruta == "/api/passkeys/login/options":
+            return self._json(passkeys.opciones_acceso(self.headers, auth.APP_URL))
+        if ruta == "/api/passkeys/login/verify":
+            us = passkeys.verificar_acceso(self.headers, auth.APP_URL, d)
+            # la verificación de usuario del dispositivo cuenta como contraseña y segundo factor: sesión completa de 30 días
+            return self._json({"ok": True, "username": us["correo"]}, cookies=[self._cookie(auth.sesion_de(us), 30 * 86400)])
+        return self._json({"error": "no encontrado"}, 404)
+
     def _post_privado(self, us, ruta, d):
         uid = us["id"]
+        if ruta.startswith("/api/passkeys/register/"):
+            if not passkeys.DISPONIBLE:
+                return self._json({"error": "Las claves de acceso no están disponibles en este servidor"}, 404)
+            if ruta.endswith("/options"):
+                return self._json(passkeys.opciones_registro(us, self.headers, auth.APP_URL))
+            if ruta.endswith("/verify"):
+                return self._json(passkeys.verificar_registro(us, self.headers, auth.APP_URL, d))
         if ruta == "/api/auth/cambiar":
             return self._json(auth.cambiar_clave(us, d.get("actual"), d.get("nueva")))
         if ruta == "/api/2fa/preparar":

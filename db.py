@@ -28,6 +28,7 @@ def iniciar(ruta):
             id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, estado TEXT NOT NULL,
             titulo TEXT, progreso TEXT, datos TEXT, creado REAL, actualizado REAL);
         """)
+        _iniciar_passkeys()
 
 
 def q(sql, args=()):
@@ -101,3 +102,12 @@ def trabajo_get(tid):
     if t:
         t["datos"] = json.loads(t["datos"] or "{}")
     return t
+
+
+def _iniciar_passkeys():
+    _con.executescript("""
+    CREATE TABLE IF NOT EXISTS passkeys(
+        id TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, clave_publica TEXT NOT NULL, contador INTEGER NOT NULL DEFAULT 0,
+        transportes TEXT, tipo TEXT, copia INTEGER, nombre TEXT, creada REAL, usada REAL);
+    CREATE INDEX IF NOT EXISTS idx_passkeys_usuario ON passkeys(usuario_id);
+    """)

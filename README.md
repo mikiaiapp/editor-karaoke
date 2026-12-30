@@ -54,6 +54,7 @@ Si no configuras correo, la app sigue funcionando y los enlaces salen en el regi
 
 ## 🔐 Cuentas y seguridad
 - Registro con **correo y contraseña** (guardada con bcrypt) y verificación por correo.
+- **Claves de acceso (Face ID / huella / PIN)**: entra sin contraseña ni código con la verificación del propio dispositivo (WebAuthn). Se activan tras entrar (la app lo ofrece) o en Ajustes → Mi cuenta → «Face ID / huella en este dispositivo», que también lista y elimina las de otros dispositivos. **Solo funcionan por HTTPS** (o `localhost`): el navegador no las permite en `http://` con una IP. El dominio sale de `APP_URL` (o de `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGIN`); si cambias de dominio, las claves dejan de valer (la contraseña y el código, no).
 - **Verificación en dos pasos** opcional con cualquier app autenticadora (Google Authenticator, Authy, 1Password…), desde Ajustes → Mi cuenta.
 - Recuperación de contraseña por correo; sesiones de 30 días.
 - Esta aplicación **no está pensada para exponerse a internet tal cual**. Úsala en tu red local o por VPN; si la publicas, ponla detrás de HTTPS (proxy inverso), define `APP_URL` con `https://` y deja cerrado el registro.
@@ -81,9 +82,9 @@ Necesitas Python 3.11+ y `ffmpeg`: `pip install -r requirements.txt` y después
 
 ## ✅ Pruebas
 - `python3 tests/test_ultrastar.py`: lectura y escritura del formato y reparto de sílabas.
+- `node tests/prueba_passkeys.mjs` (con la app en marcha y un usuario verificado sin doble factor; variables en su cabecera, modo `AUTH_MODE=jsoncookie`): 23 comprobaciones de las claves de acceso con un autenticador simulado.
 - `python3 tests/test_app.py`: usuarios, doble factor, recuperación, ajustes, explorador de carpetas, canciones y guardado contra un servidor temporal (no envía correos).
 
 ## 🗺️ En el horizonte
 - Recortar la presentación y la despedida del vídeo.
 - Línea de tiempo con onda de audio para ajustar los tiempos arrastrando.
-- Claves de acceso (Face ID / huella).

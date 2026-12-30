@@ -19,7 +19,13 @@ env = {k: v for k, v in os.environ.items() if not k.startswith(("SMTP_", "CENTRA
 env.update(dict(BIBLIOTECA_DIR=bib, DATA_DIR=datos, PORT=str(PUERTO), JWT_SECRET="prueba", APP_URL="http://localhost:%d" % PUERTO))
 log = open(os.path.join(tmp, "servidor.log"), "w")
 srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "server.py")], env=env, stdout=log, stderr=log)
-time.sleep(2)
+import socket
+for _ in range(100):                                    # espera a que el servidor escuche (importar las librerías tarda un poco)
+    try:
+        socket.create_connection(("localhost", PUERTO), 0.5).close()
+        break
+    except OSError:
+        time.sleep(0.2)
 B = "http://localhost:%d" % PUERTO
 
 
