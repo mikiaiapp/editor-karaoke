@@ -176,10 +176,12 @@ def _tramo(t):
     salida = os.path.join(DATOS, "procesado", "tramo_%d.json" % t["id"])
     cmd = [herramientas.python(), os.path.join(AQUI, "procesado", "tramo.py"), "--cancion", d["cancion_ruta"], "--ini", str(d["ini"]), "--fin", str(d["fin"]),
            "--local", os.path.join(DATOS, "procesado"), "--salida", salida, "--idioma", d.get("idioma") or aj["idioma"]]
-    modelo = d.get("modelo") or aj["modelo"]
+    calidad = d.get("calidad") if d.get("calidad") in ("rapida", "normal", "fondo") else "normal"
+    # «Rápida» usa el modelo pequeño (unas 3,5 veces más rápido que el medio en CPU, con más erratas) salvo que se elija otro a mano
+    modelo = d.get("modelo") or ("small" if calidad == "rapida" else aj["modelo"])
     if modelo:
         cmd += ["--modelo", modelo]
-    cmd += ["--calidad", d.get("calidad") if d.get("calidad") in ("rapida", "normal", "fondo") else "normal"]
+    cmd += ["--calidad", calidad]
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
     if codigo != 0 or not os.path.exists(salida):
         raise RuntimeError("; ".join(l for l in lineas[-3:] if l.strip())[:300] or "falló el reconocimiento")

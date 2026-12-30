@@ -109,8 +109,8 @@
         <button id="t-fin" type="button">🏁 Fin aquí</button><input id="t-fin-v" type="number" step="0.1" min="0" placeholder="fin (s)">
       </div>
       <div class="fila">
-        <label title="Rápida: la letra sale antes pero con menos cuidado. A fondo: más lenta y más precisa">⚡ <select id="t-calidad"><option value="rapida">Rápida</option><option value="normal" selected>Equilibrada</option><option value="fondo">A fondo</option></select></label>
-        <label>🧠 <select id="t-modelo"><option value="">Modelo de Ajustes</option><option value="medium">Medio (rápido)</option><option value="large-v3">Grande (preciso, lento sin GPU)</option></select></label>
+        <label title="Rápida: la letra sale antes pero con menos cuidado. A fondo: más lenta y más precisa">⚡ <select id="t-calidad"><option value="rapida">Rápida (modelo pequeño, ≈3,5× más rápida, menos precisa)</option><option value="normal" selected>Equilibrada</option><option value="fondo">A fondo (más lenta)</option></select></label>
+        <label>🧠 <select id="t-modelo"><option value="">Modelo automático (según la calidad)</option><option value="medium">Medio (rápido)</option><option value="large-v3">Grande (preciso, lento sin GPU)</option></select></label>
         <button id="t-ir" class="principal" type="button">▶ Reconocer</button>
       </div>
       <p class="nota">ℹ️ Marca el tramo en el vídeo (o toca un hueco rojo del mapa). Se propone la letra nueva y solo sustituye las frases de ese tramo si pulsas «Aplicar»; se puede deshacer.</p>
