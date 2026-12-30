@@ -39,6 +39,8 @@ function vista(nombre) {
   scrollTo(0, 0);
 }
 document.querySelectorAll("#barra-sup nav button").forEach((b) => { b.onclick = () => vista(b.dataset.vista); });
+function medirBarra() { document.documentElement.style.setProperty("--alto-barra", $("barra-sup").offsetHeight + "px"); }
+addEventListener("resize", medirBarra); addEventListener("orientationchange", medirBarra); setTimeout(medirBarra, 0);
 document.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => vista(b.dataset.ir); });
 $("volver").onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; marcarSucio(false); vista("canciones"); };
 
@@ -188,6 +190,7 @@ async function abrir(nombre) {
   aviso.textContent = S.modelo.relativo ? "⚠️ Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "⚠️ No hay vídeo ni audio en esta carpeta.";
   $("guardar").disabled = !!S.modelo.relativo;
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
+  medirBarra();
   ajustarDuo();
   pintarLineas();
 }
@@ -348,7 +351,8 @@ function marcarActiva(idx, forzar) {
   if (li) {
     li.classList.add("activa");
     const r = li.getBoundingClientRect();
-    if (!$("video").paused && (r.top < 120 || r.bottom > innerHeight - 20)) li.scrollIntoView({block: "center", behavior: "smooth"});
+    const tope = $("fijo").getBoundingClientRect().bottom + 12;
+    if (!$("video").paused && (r.top < tope || r.bottom > innerHeight - 20)) li.scrollIntoView({block: "center", behavior: "smooth"});
   }
 }
 function actualizar() {

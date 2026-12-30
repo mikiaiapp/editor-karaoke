@@ -74,17 +74,10 @@ def listar(uid):
                                    "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
                                    "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
-    # «añadida»: en el primer escaneo, la fecha del .txt de cada canción (así «Novedades» ya sirve: las antiguas conservan su fecha);
-    # después, el momento en que la biblioteca ve por primera vez una canción nueva. Al guardar se respeta la fecha del .txt.
-    vistas = {x["nombre"]: x["visto"] for x in db.q("SELECT nombre, visto FROM vistas WHERE usuario_id=?", (uid,))}
-    primera = not vistas
+    # «añadida» = fecha del .txt (la app de karaoke de Android usa el mismo criterio); guardar desde el editor la respeta
     favs = {x["nombre"] for x in db.q("SELECT nombre FROM favoritas WHERE usuario_id=?", (uid,))}
-    ahora = time.time()
     for c in res:
-        if c["nombre"] not in vistas:
-            vistas[c["nombre"]] = c["mtime"] if primera else ahora
-            db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
-        c["anadida"] = vistas[c["nombre"]]
+        c["anadida"] = c["mtime"]
         c["fav"] = c["nombre"] in favs
     return res
 

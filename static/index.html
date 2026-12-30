@@ -78,6 +78,7 @@
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
     <div id="aviso" hidden></div>
+    <div id="fijo">
     <div id="reproductor">
       <video id="video" controls playsinline preload="metadata"></video>
       <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
@@ -86,6 +87,11 @@
       <div class="mapa-tit">🗺️ Mapa de la canción <small>cada barra es una frase; los huecos sin letra salen en rojo (clic para reconocer ese tramo)</small></div>
       <svg id="mapa" viewBox="0 0 1000 46" preserveAspectRatio="none"></svg>
       <div class="leyenda"><i class="v1"></i>Voz 1 <i class="v2"></i>Voz 2 <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
+    </div>
+    <div id="seleccion" hidden>
+      <span id="nsel"></span>
+      <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+    </div>
     </div>
     <div id="barra">
       <label>⏩ <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select>×</label>
@@ -112,10 +118,6 @@
         <button id="t-aplicar" class="principal" type="button">✅ Aplicar y sustituir las frases del tramo</button>
       </div>
     </details>
-    <div id="seleccion" hidden>
-      <span id="nsel"></span>
-      <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
-    </div>
     <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda</div>
     <ol id="lineas"></ol>
   </div>
