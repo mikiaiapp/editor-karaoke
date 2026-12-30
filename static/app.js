@@ -182,6 +182,7 @@ async function abrir(nombre) {
   S.nombre = nombre; S.modelo = d.modelo; S.medios = d.medios; S.hist = []; S.sel.clear(); S.ultimo = null; S.activa = -1; S.tramo = null;
   marcarSucio(false);
   vista("editor");
+  $("herramientas").classList.remove("abierta");
   $("titulo").textContent = nombre;
   const v = $("video");
   const f = d.medios.video || d.medios.mp3;
@@ -592,6 +593,8 @@ $("video").onratechange = () => { $("velocidad").value = String($("video").playb
 $("video").addEventListener("play", refrescarBotonesPlay);
 $("video").addEventListener("pause", refrescarBotonesPlay);
 ["cant1", "cant2"].forEach((id) => $(id).addEventListener("input", actualizarNombresVoces));
+$("btn-herr").onclick = () => $("herramientas").classList.toggle("abierta");
+$("herr-cerrar").onclick = () => $("herramientas").classList.remove("abierta");
 $("guardar").onclick = guardar;
 $("deshacer").onclick = deshacer;
 window.addEventListener("beforeunload", (e) => { if (S.sucio) { e.preventDefault(); e.returnValue = ""; } });

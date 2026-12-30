@@ -84,12 +84,13 @@
   </div>
 
   <!-- Editor -->
-  <div id="vista-editor" class="vista pagina" hidden>
+  <div id="vista-editor" class="vista pagina" data-no-ptr hidden>
     <div id="editor-cab">
       <button id="volver">← Canciones</button>
       <strong id="titulo"></strong>
       <span id="estado"></span>
       <span class="espacio"></span>
+      <button id="btn-herr" title="Velocidad, recortes, reconocer tramos…">🧰</button>
       <button id="deshacer" title="Deshacer (Ctrl+Z)">↶</button>
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
@@ -107,6 +108,8 @@
       <div class="leyenda"><i class="v1"></i><span id="lg1">Voz 1</span> <i class="v2"></i><span id="lg2">Voz 2</span> <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
     </div>
     </div>
+    <div id="herramientas">
+    <div class="herr-cab"><b>🧰 Herramientas</b><button id="herr-cerrar">✖</button></div>
     <div id="barra">
       <label>⏩ <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select>×</label>
       <span class="espacio"></span>
@@ -135,6 +138,7 @@
       </div>
     </details>
     <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda · 🗑 quita una frase (ese tramo ya no pide cantar)</div>
+    </div>
     </div>
     <div id="col-der">
       <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
