@@ -11,6 +11,7 @@ import time
 
 import db
 import herramientas
+import ultrastar as u
 import youtube
 
 DATOS = os.environ.get("DATA_DIR", "/data")
@@ -187,12 +188,75 @@ def _tramo(t):
     return "%d frases nuevas (%d palabras)" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
 
 
+def _recorte(t):
+    """Quita el principio y/o el final de una canción: recorta el vídeo, el audio y el instrumental con ffmpeg y reajusta la letra.
+    Antes guarda una copia de los originales y del .txt en DATA_DIR/copias/<usuario>/<canción>/recorte-<fecha>."""
+    import shutil
+    d = t["datos"]
+    carpeta, ini, fin = d["cancion_ruta"], float(d["ini"]), d.get("fin")
+    fin = float(fin) if fin not in (None, "") else None
+    txts = sorted(f for f in os.listdir(carpeta) if f.lower().endswith(".txt") and not f.startswith("."))
+    if not txts:
+        raise RuntimeError("La canción no tiene fichero .txt.")
+    txt = os.path.join(carpeta, txts[0])
+    modelo, cod = u.leer_fichero(txt)
+    if modelo.get("relativo"):
+        raise RuntimeError("Esta canción usa tiempos relativos (#RELATIVE): no se puede recortar aquí.")
+    cab = dict(modelo["cabeceras"])
+    medios = [(k, cab[k]) for k in ("VIDEO", "MP3", "INSTRUMENTAL") if cab.get(k) and os.path.isfile(os.path.join(carpeta, cab[k]))]
+    if not medios:
+        raise RuntimeError("La canción no tiene vídeo ni audio que recortar.")
+    respaldo = os.path.join(DATOS, "copias", str(t["usuario_id"]), d["cancion"], "recorte-" + time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(respaldo, exist_ok=True)
+    for _, f in medios:
+        shutil.copy2(os.path.join(carpeta, f), respaldo)
+    shutil.copy2(txt, respaldo)
+    ff = herramientas.ffmpeg()
+    nuevos = []
+    try:
+        for i, (clave, f) in enumerate(medios):
+            _log(t["id"], "recortando %s (%d/%d)" % (f, i + 1, len(medios)))
+            origen = os.path.join(carpeta, f)
+            base, ext = os.path.splitext(f)
+            tmp = os.path.join(carpeta, base + ".recortando" + ext)
+            cmd = [ff, "-y", "-v", "error", "-ss", "%.3f" % ini] + (["-t", "%.3f" % (fin - ini)] if fin is not None else []) + ["-i", origen]
+            if clave == "VIDEO":
+                cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+            else:
+                cmd += ["-vn", "-c:a", "libmp3lame", "-b:a", "192k"]
+            r = subprocess.run(cmd + [tmp], capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.exists(tmp):
+                raise RuntimeError("ffmpeg falló con %s: %s" % (f, (r.stderr or "")[-200:]))
+            nuevos.append((tmp, origen))
+            if t["id"] in _cancelar:
+                raise RuntimeError("Cancelado")
+    except Exception:
+        for tmp, _ in nuevos:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
+    modelo, quitadas = u.recortar_modelo(modelo, ini, fin)
+    if not modelo["lineas"]:
+        for tmp, _ in nuevos:
+            os.remove(tmp)
+        raise RuntimeError("Con ese recorte no quedaría ninguna frase.")
+    for tmp, origen in nuevos:
+        os.replace(tmp, origen)
+    antes = os.stat(txt)
+    u.escribir_fichero(txt, modelo, cod)
+    os.utime(txt, (antes.st_atime, antes.st_mtime))
+    db.trabajo_set(t["id"], datos=dict(d, resultado={"quitadas": quitadas, "quedan": len(modelo["lineas"]), "copia": respaldo}))
+    return "Recortada: se quitaron %d frases y quedan %d. Copia de los originales en la carpeta de copias." % (quitadas, len(modelo["lineas"]))
+
+
 def _instalar(t):
     herramientas.instalar(lambda x: _log(t["id"], x), lambda: t["id"] in _cancelar)
     return "Herramientas instaladas"
 
 
-TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "instalar": _instalar}
+TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "recorte": _recorte, "instalar": _instalar}
 
 
 def _bucle():

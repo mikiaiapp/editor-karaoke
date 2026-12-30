@@ -263,3 +263,28 @@ def normalizar(m):
             if l.get("corte") is not None:
                 l["corte"] -= minimo
     return m
+
+
+def recortar_modelo(m, ini, fin=None):
+    """Quita de la canción lo anterior a `ini` y lo posterior a `fin` (segundos del vídeo original) y reajusta el #GAP
+    para que lo que queda coincida con el vídeo y el audio recortados. Devuelve (modelo, frases_quitadas)."""
+    beat_ms = 15000.0 / (_num(m["bpm"], 300) or 300)
+    quedan = []
+    for l in m["lineas"]:
+        a = segundos(m, l["notas"][0]["ini"])
+        b = segundos(m, l["notas"][-1]["ini"] + l["notas"][-1]["dur"])
+        if a >= ini - 0.5 and (fin is None or b <= fin + 0.5):
+            quedan.append(l)
+    quitadas = len(m["lineas"]) - len(quedan)
+    m["lineas"] = quedan
+    gap = m["gap"] - int(round(ini * 1000))
+    if gap < 0:               # el pulso 0 cae antes del nuevo inicio: se desplazan los pulsos en lugar de usar un GAP negativo
+        desp = int(round(-gap / beat_ms))
+        for l in quedan:
+            for n in l["notas"]:
+                n["ini"] = max(0, n["ini"] - desp)
+            if l.get("corte") is not None:
+                l["corte"] = max(0, l["corte"] - desp)
+        gap = int(round(gap + desp * beat_ms))
+    m["gap"] = max(0, gap)
+    return m, quitadas

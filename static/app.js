@@ -180,7 +180,7 @@ async function abrir(nombre) {
   $("titulo").textContent = nombre;
   const v = $("video");
   const f = d.medios.video || d.medios.mp3;
-  v.src = f ? urlMedio(nombre, f) : "";
+  v.src = f ? urlMedio(nombre, f) + "?v=" + Date.now() : "";
   v.playbackRate = parseFloat($("velocidad").value);
   $("esduo").checked = !!S.modelo.cantantes;
   $("cant1").value = (S.modelo.cantantes && S.modelo.cantantes[0]) || "";
@@ -351,8 +351,9 @@ function marcarActiva(idx, forzar) {
   if (li) {
     li.classList.add("activa");
     const r = li.getBoundingClientRect();
-    const tope = $("fijo").getBoundingClientRect().bottom + 12;
-    if (!$("video").paused && (r.top < tope || r.bottom > innerHeight - 20)) li.scrollIntoView({block: "center", behavior: "smooth"});
+    const caja = pantallaPequena.matches ? {top: $("fijo").getBoundingClientRect().bottom + 12, bottom: innerHeight - 20}
+      : (() => { const b = $("lineas").getBoundingClientRect(); return {top: b.top + 8, bottom: b.bottom - 8}; })();
+    if (!$("video").paused && (r.top < caja.top || r.bottom > caja.bottom)) li.scrollIntoView({block: "center", behavior: "smooth"});
   }
 }
 function actualizar() {
@@ -428,16 +429,34 @@ function moverCabeza() {
   const x = ($("video").currentTime / duracionMapa() * 1000).toFixed(1);
   c.setAttribute("x1", x); c.setAttribute("x2", x);
 }
-$("mapa").addEventListener("click", (e) => {
+// arrastrar la barra blanca (ratón o dedo): se mueve el vídeo mientras se arrastra
+let arrastrando = false;
+function irAlMapa(e) {
   const r = $("mapa").getBoundingClientRect();
-  $("video").currentTime = (e.clientX - r.left) / r.width * duracionMapa();
-});
+  const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duracionMapa();
+  const v = $("video");
+  if (v.fastSeek && arrastrando) v.fastSeek(t); else v.currentTime = t;
+  moverCabeza();
+}
+$("mapa").addEventListener("pointerdown", (e) => { arrastrando = true; try { $("mapa").setPointerCapture(e.pointerId); } catch (er) { /* */ } irAlMapa(e); });
+$("mapa").addEventListener("pointermove", (e) => { if (arrastrando) irAlMapa(e); });
+["pointerup", "pointercancel", "lostpointercapture"].forEach((n) => $("mapa").addEventListener(n, () => { if (arrastrando) { arrastrando = false; $("video").currentTime = $("video").currentTime; } }));
 function marcarTramo(a, b) {
   $("t-ini-v").value = Math.max(0, a).toFixed(1); $("t-fin-v").value = b.toFixed(1);
   const d = $("tramo"); d.open = true; d.scrollIntoView({behavior: "smooth", block: "center"});
   $("t-estado").textContent = "Tramo marcado: " + reloj(a) + " – " + reloj(b) + ". Pulsa «Reconocer».";
 }
 $("video").addEventListener("loadedmetadata", () => { if (S.modelo) pintarMapa(); });
+
+// ---------- Colocación del editor: en el móvil, vídeo + frase + mapa fijos arriba; en el escritorio, la lista de frases a la derecha ----------
+const pantallaPequena = matchMedia("(max-width: 1000px)");
+function colocarBloques() {
+  const k = $("karaoke"), s = $("seleccion"), der = $("col-der");
+  if (pantallaPequena.matches) { $("reproductor").append(k); $("fijo").append(s); }
+  else { der.insertBefore(k, der.firstChild); der.insertBefore(s, $("lineas")); }
+}
+pantallaPequena.addEventListener("change", colocarBloques);
+colocarBloques();
 
 // ---------- Reconocer de nuevo un tramo ----------
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
@@ -734,3 +753,31 @@ window.addEventListener("ptr:refresh", async (e) => {
     else await cargarLista();
   } catch (err) { /* sin sesión: ya se muestra el acceso */ }
 });
+
+// ---------- Quitar el principio o el final (vídeo, audio y letra) ----------
+async function recortar(modo) {
+  if (!S.modelo) return;
+  const v = $("video"), t = Math.round(v.currentTime * 10) / 10;
+  if (modo === "ini" ? t < 1 : t > duracionMapa() - 1) { $("r-estado").textContent = "Mueve la barra blanca (o el vídeo) hasta el punto donde quieres cortar."; return; }
+  const lineas = S.modelo.lineas.filter((l) => modo === "ini" ? t0(l) < t - 0.5 : t1(l) > t + 0.5).length;
+  const msg = (modo === "ini" ? "Se quitará todo lo anterior a " : "Se quitará todo lo posterior a ") + reloj(t) +
+    ": el vídeo, el audio y la letra (" + lineas + " frases).\n\nSe guarda antes una copia de los originales, pero la canción cambia. ¿Seguir?";
+  if (!confirm(msg)) return;
+  v.pause();
+  if (S.sucio) { await guardar(); if (S.sucio) return; }
+  try {
+    const r = await api("/api/trabajos/recortar", modo === "ini" ? {c: S.nombre, ini: t} : {c: S.nombre, ini: 0, fin: t});
+    $("r-ini").disabled = $("r-fin").disabled = true;
+    vigilarRecorte(r.id, S.nombre);
+  } catch (e) { $("r-estado").textContent = "⚠️ " + e.message; }
+}
+async function vigilarRecorte(id, nombre) {
+  const t = (await api("/api/trabajos")).find((x) => x.id === id);
+  if (!t) return;
+  $("r-estado").textContent = "✂️ " + t.estado + (t.progreso ? " — " + t.progreso : "");
+  if (t.estado === "en curso" || t.estado === "en cola") { setTimeout(() => vigilarRecorte(id, nombre), 3000); return; }
+  $("r-ini").disabled = $("r-fin").disabled = false;
+  if (t.estado === "hecho" && S.nombre === nombre) { marcarSucio(false); await abrir(nombre); $("r-estado").textContent = "✅ " + t.progreso; }
+}
+$("r-ini").onclick = () => recortar("ini");
+$("r-fin").onclick = () => recortar("fin");

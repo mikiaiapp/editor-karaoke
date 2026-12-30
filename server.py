@@ -388,6 +388,17 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ValueError("El tramo debe durar entre 2 segundos y 3 minutos.")
             datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", "")}
             return self._json({"id": trabajos.encolar(uid, "tramo", "Reconocer %s (%s–%s)" % (d["c"][:40], int(ini), int(fin)), datos)})
+        if ruta == "/api/trabajos/recortar":
+            c = carpeta_segura(uid, d["c"])
+            if not c:
+                raise ValueError("canción no encontrada")
+            ini = float(d.get("ini") or 0)
+            fin = float(d["fin"]) if d.get("fin") not in (None, "") else None
+            if ini < 0 or (ini == 0 and fin is None) or (fin is not None and fin - ini < 5):
+                raise ValueError("Indica qué parte quitar (debe quedar al menos 5 segundos).")
+            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin}
+            que = ("el principio hasta %ds" % ini) if fin is None else (("el final desde %ds" % fin) if ini == 0 else "fuera de %d–%ds" % (ini, fin))
+            return self._json({"id": trabajos.encolar(uid, "recorte", "Recortar %s (%s)" % (d["c"][:40], que), datos)})
         if ruta == "/api/trabajos/cancelar":
             return self._json({"ok": trabajos.cancelar(uid, int(d["id"]))})
         if ruta == "/api/herramientas/instalar":

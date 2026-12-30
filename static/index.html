@@ -78,19 +78,16 @@
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
     <div id="aviso" hidden></div>
+    <div id="editor-cuerpo">
+    <div id="col-izq">
     <div id="fijo">
     <div id="reproductor">
       <video id="video" controls playsinline preload="metadata"></video>
-      <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
     </div>
-    <div id="mapa-caja">
-      <div class="mapa-tit">🗺️ Mapa de la canción <small>cada barra es una frase; los huecos sin letra salen en rojo (clic para reconocer ese tramo)</small></div>
+    <div id="mapa-caja" data-no-ptr>
+      <div class="mapa-tit">🗺️ Mapa de la canción <small>cada barra es una frase; arrastra la barra blanca para moverte; los huecos sin letra salen en rojo (clic para reconocer ese tramo)</small></div>
       <svg id="mapa" viewBox="0 0 1000 46" preserveAspectRatio="none"></svg>
       <div class="leyenda"><i class="v1"></i>Voz 1 <i class="v2"></i>Voz 2 <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
-    </div>
-    <div id="seleccion" hidden>
-      <span id="nsel"></span>
-      <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
     </div>
     </div>
     <div id="barra">
@@ -101,7 +98,11 @@
         <label><i class="punto v2"></i><input id="cant2" placeholder="Voz 2"></label>
       </span>
       <label class="check" id="envivo-etq" hidden><input type="checkbox" id="envivo"><span class="sw"></span> ⌨️ Marcar en vivo (1 · 2 · 3)</label>
+      <span class="espacio"></span>
+      <button id="r-ini" title="Quita el vídeo, el audio y la letra desde el inicio hasta donde está la barra blanca">✂️ Quitar el principio hasta aquí</button>
+      <button id="r-fin" title="Quita el vídeo, el audio y la letra desde donde está la barra blanca hasta el final">✂️ Quitar el final desde aquí</button>
     </div>
+    <div id="r-estado" class="estado"></div>
     <details id="tramo" class="caja">
       <summary>🔍 Reconocer de nuevo un tramo</summary>
       <div class="fila">
@@ -119,7 +120,16 @@
       </div>
     </details>
     <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda</div>
-    <ol id="lineas"></ol>
+    </div>
+    <div id="col-der">
+      <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
+      <div id="seleccion" hidden>
+        <span id="nsel"></span>
+        <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+      </div>
+      <ol id="lineas"></ol>
+    </div>
+    </div>
   </div>
 
   <!-- Descargas -->

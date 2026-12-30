@@ -245,3 +245,23 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
   #fijo #mapa{height:34px}
   #fijo #mapa-caja{padding:4px 8px}
 }
+#mapa{touch-action:none;-webkit-user-select:none;user-select:none}
+#r-estado{min-height:0}
+
+/* ---- editor en escritorio: todo a la vista, sin desplazar la página; la lista de frases tiene su propio desplazamiento ---- */
+@media (min-width:1001px){
+  #vista-editor:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - var(--alto-barra));padding-bottom:12px;overflow:hidden}
+  #editor-cuerpo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(380px,46%) 1fr;gap:16px}
+  #col-izq{min-height:0;overflow-y:auto;padding-right:6px}
+  #col-der{min-height:0;display:flex;flex-direction:column;gap:10px}
+  #fijo{position:static;margin:0 0 10px;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
+  #fijo #reproductor{display:block}
+  #fijo #video{max-height:none;width:100%}
+  #fijo #mapa-caja{margin-top:10px}
+  #fijo .mapa-tit small,#fijo .leyenda{display:block}
+  #fijo .mapa-tit small{display:inline}
+  #col-der #karaoke{flex:none;min-height:96px}
+  #col-der .frase{font-size:26px}
+  #col-der #seleccion{position:static;flex:none}
+  #col-der #lineas{flex:1;min-height:0;overflow-y:auto;align-content:start;padding-right:4px}
+}

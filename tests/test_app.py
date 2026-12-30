@@ -143,6 +143,9 @@ try:
     # trabajos: enlace no válido, instalación ya hecha, etc.
     d("/api/trabajos/descargar", {"url": "hola"}, 400)
     d("/api/trabajos/tramo", {"c": "Artista - Tema", "ini": 1, "fin": 2}, 400)
+    d("/api/trabajos/recortar", {"c": "Artista - Tema", "ini": 0}, 400)                 # sin nada que quitar
+    d("/api/trabajos/recortar", {"c": "Artista - Tema", "ini": 5, "fin": 7}, 400)        # debe quedar al menos 5 s
+    d("/api/trabajos/recortar", {"c": "../x", "ini": 5}, 400)
     d("/api/youtube/credenciales", {"json": "no es json"}, 400)
     assert d("/api/youtube/credenciales", {"json": json.dumps({"installed": {"client_id": "i", "client_secret": "s", "auth_uri": "https://a", "token_uri": "https://t", "redirect_uris": ["http://localhost"]}})})["credenciales"] is True
     assert "client_id=i" in d("/api/youtube/enlace", {})["enlace"]
