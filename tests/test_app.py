@@ -49,6 +49,7 @@ def codigo_totp(secreto):
 
 try:
     a = Cliente()
+    assert b"[hidden]{display:none!important}" in urllib.request.urlopen(B + "/estilo.css").read()   # el atributo hidden debe ocultar siempre (bug: la pantalla de acceso no se iba)
     for ruta, tipo in (("/", "text/html"), ("/manifest.webmanifest", "application/manifest+json"), ("/iconos/apple-touch-icon.png", "image/png"), ("/ptr.js", "javascript")):
         r = urllib.request.urlopen(B + ruta)
         assert r.status == 200 and tipo in r.headers["Content-Type"], ruta                 # iPhone: icono, manifiesto y deslizar para actualizar
