@@ -8,7 +8,7 @@ const aqui = path.dirname(fileURLToPath(import.meta.url));
 const codigo = fs.readFileSync(path.join(aqui, '..', 'static', 'karaoke.js'), 'utf8').replace('const Karaoke =', 'globalThis.Karaoke =');
 const dummy = () => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : dummy()), set: () => true, apply: () => dummy() });
 const ctx = { console, Math, Float32Array, Set, Map, performance: { now: () => 0 }, localStorage: { getItem: () => null, setItem() {} },
-  $: () => dummy(), el: () => dummy(), api: async () => ({}), S: {}, urlMedio: () => '', vista: () => {}, window: {}, navigator: {},
+  $: () => dummy(), el: () => dummy(), api: async () => ({}), S: {}, urlMedio: () => '', vista: () => {}, window: { addEventListener() {} }, navigator: {},
   document: { querySelectorAll: () => [], addEventListener() {}, querySelector: () => dummy() }, requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
 ctx.globalThis = ctx;
 vm.createContext(ctx);

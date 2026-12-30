@@ -210,6 +210,11 @@ try:
     assert d("/api/cancion/borrar", {"c": ids[1]})["ok"] and os.path.isfile(os.path.join(c3, "Dos versiones.txt")) and not os.path.exists(os.path.join(c3, "Dos versiones [MULTI].txt"))
     nov = json.load(open(os.path.join(canc, "_novedades.json")))["canciones"]                    # fechas de alta compartidas con la app de Android
     assert any(k.endswith(".txt") for k in nov), nov
+    os.makedirs(os.path.join(canc, "_cola_edicion"))                                              # «Marcar para editar» desde Android TV
+    txt1 = [f for f in os.listdir(c1) if f.endswith(".txt")][0]
+    open(os.path.join(canc, "_cola_edicion", "1-1.json"), "w").write(json.dumps({"path": "Artista - Tema/" + txt1, "title": "Tema", "artist": "Artista", "player": "Judit"}))
+    d("/api/canciones")
+    assert any(x["cancion"] == "Artista - Tema" and x["marcada_por"] == "Judit" for x in d("/api/cola")["pendientes"]) and not os.listdir(os.path.join(canc, "_cola_edicion"))
     n0 = len(d("/api/canciones"))
     d("/api/cancion/borrar", {"c": "../x"}, 404)
     nom = d("/api/canciones")[0]["nombre"]

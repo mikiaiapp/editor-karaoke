@@ -141,7 +141,7 @@ registerProcessor('captura',Captura);`;
       $("kp-vu1").style.width = Math.min(100, rms(m.a) * 400) + "%"; $("kp-vu2").style.width = Math.min(100, rms(m.dos ? m.b : m.a) * 400) + "%";
       return;
     }
-    if (K.pausa) return;
+    if (K.pausa || K.girando) return;
     const ms = relojMs() - K.latencia - BLOQUE * 500 / K.fs;
     const pulso = Math.floor(msAPulso(ms));
     K.jug.forEach((j) => {
@@ -314,7 +314,31 @@ registerProcessor('captura',Captura);`;
     (fichero ? K.audio : K.video).play().catch(() => {});
     if (K.videoUrl) K.video.play().catch(() => {});
     K.audio.onended = () => finalizar();
+    K.girando = false; K.pausaGiro = false; medirMargenes();
+    comprobarGiro();                                 // en el móvil en vertical: se pausa y se pide girarlo
     cancelAnimationFrame(K.raf); K.raf = requestAnimationFrame(bucle);
+  }
+  // En el móvil el juego solo se ve bien en horizontal: en vertical se pausa y se pide girar el aparato; al girarlo, sigue solo
+  const esVertical = () => matchMedia("(pointer: coarse)").matches && innerHeight > innerWidth;
+  function comprobarGiro() {
+    const aviso = $("kj-girar");
+    if (!K.jugando || K.fin) { aviso.hidden = true; return; }
+    const v = esVertical();
+    if (v && !K.girando) {
+      K.girando = true; aviso.hidden = false;
+      if (!K.pausa) { K.pausaGiro = true; K.audio.pause(); K.video.pause(); }
+    } else if (!v && K.girando) {
+      K.girando = false; aviso.hidden = true;
+      if (K.pausaGiro) { K.pausaGiro = false; if (!K.pausa) { if (K.audio.src) K.audio.play().catch(() => {}); if (K.videoUrl) K.video.play().catch(() => {}); else if (!K.audio.src) K.video.play().catch(() => {}); } }
+      medirMargenes();
+    }
+  }
+  window.addEventListener("resize", () => { medirMargenes(); comprobarGiro(); });
+  window.addEventListener("orientationchange", () => setTimeout(() => { medirMargenes(); comprobarGiro(); }, 150));
+  // Margen de seguridad (isla dinámica, esquinas redondeadas, barra inferior): la letra y los paneles se dibujan dentro
+  function medirMargenes() {
+    const sonda = $("kj-margenes"), c = getComputedStyle(sonda);
+    K.ins = {t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0};
   }
   const vgap = () => parseFloat((cabecera("VIDEOGAP") || "0").replace(",", ".")) || 0;
   function maestro() { return K.audio.src ? K.audio : K.video; }
@@ -347,8 +371,10 @@ registerProcessor('captura',Captura);`;
   }
   function redondo(g, x, y, w, h, r) { r = Math.min(r, h / 2, w / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function dibujar(ms, ahora) {
-    const [g, W, H] = ajustarLienzo();
-    g.clearRect(0, 0, W, H);
+    const [g, W0, H0] = ajustarLienzo();
+    g.clearRect(0, 0, W0, H0);
+    const ins = K.ins || {t: 0, r: 0, b: 0, l: 0}, W = W0 - ins.l - ins.r, H = H0 - ins.t - ins.b;
+    g.save(); g.translate(ins.l, ins.t);
     const n = K.jug.length, des = K.desfase || 0, pulso = msAPulso(ms), area = H / n, t = ms / 1000;
     if (ahora - K.ultimaPuntuacion > 250) { K.ultimaPuntuacion = ahora; K.jug.forEach((j) => { j.puntos = j.punt.desglose().total; }); }
     // comentario al terminar cada frase y rachas
@@ -367,6 +393,7 @@ registerProcessor('captura',Captura);`;
     const quedan = Math.max(0, Math.round((K.duracionMs() - ms) / 1000));
     g.font = "800 " + (H / 22) + "px system-ui,sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
     texto(g, "-" + Math.floor(quedan / 60) + ":" + String(quedan % 60).padStart(2, "0"), W * 0.06, H * 0.08, "#fff");
+    g.restore();
   }
   K.duracionMs = () => { const m = maestro(), d = m.duration; return isFinite(d) && d > 0 ? d * 1000 : msAPulsoInverso(K.ultimoFin) + 2500; };
   function texto(g, s, x, y, color) { g.lineJoin = "round"; g.lineWidth = Math.max(3, parseFloat(g.font.split("px")[0].split(" ").pop()) / 7); g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); }
@@ -505,7 +532,7 @@ registerProcessor('captura',Captura);`;
   function pausar(si) {
     if (!K.jugando || K.fin) return;
     K.pausa = si; $("kj-menu").hidden = !si;
-    if (si) { K.audio.pause(); K.video.pause(); } else { if (K.audio.src) K.audio.play(); if (K.videoUrl) K.video.play(); }
+    if (si) { K.audio.pause(); K.video.pause(); } else if (K.girando) { K.pausaGiro = true; } else { if (K.audio.src) K.audio.play(); if (K.videoUrl) K.video.play(); }
   }
   // Saltar introducciones, instrumentales largos y el final: devuelve el instante (ms) al que ir, o null si no procede
   function objetivoSalto(ms) {

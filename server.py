@@ -159,6 +159,29 @@ def _publicar_novedades(raiz_, res):
         pass
 
 
+def importar_cola_android(uid, raiz_):
+    """La app de Android TV deja un fichero por canción en <canciones>/_cola_edicion/ («Marcar para editar»); se pasan a la cola de edición y se quitan."""
+    carpeta = os.path.join(raiz_, "_cola_edicion")
+    if not os.path.isdir(carpeta):
+        return
+    for f in sorted(os.listdir(carpeta)):
+        ruta = os.path.join(carpeta, f)
+        if not f.endswith(".json"):
+            continue
+        try:
+            d = json.load(open(ruta, encoding="utf-8"))
+            nombre = id_cancion(uid, d.get("path", ""))
+            if carpeta_segura(uid, nombre):
+                quien = str(d.get("player") or "Android TV")[:40]
+                ya = db.uno("SELECT id FROM cola_edicion WHERE usuario_id=? AND cancion=? AND estado='pendiente'", (uid, nombre))
+                if not ya:
+                    db.ejecutar("INSERT INTO cola_edicion(usuario_id,cancion,titulo,artista,marcada_por,nota,fecha) VALUES(?,?,?,?,?,?,?)",
+                                (uid, nombre, str(d.get("title", ""))[:120], str(d.get("artist", ""))[:120], quien, quien + ": marcada desde Android TV", time.time()))
+            os.remove(ruta)
+        except (OSError, ValueError):
+            pass
+
+
 def listar(uid):
     r = raiz(uid)
     if not r or not os.path.isdir(r):
@@ -204,6 +227,7 @@ def listar(uid):
         c["anadida"] = vistas[c["nombre"]]
         c["fav"] = c["nombre"] in favs
     _publicar_novedades(r, res)
+    importar_cola_android(uid, r)
     return res
 
 

@@ -503,3 +503,15 @@ body[data-modo="karaoke"] .tarjeta-cancion .t{font-size:16px;max-height:none;whi
 body[data-modo="karaoke"] .tarjeta-cancion .a{font-size:13px;color:#ce93d8}
 body[data-modo="karaoke"] #est-det{display:none}
 #azar[hidden],#f-azar[hidden],#f-fiesta[hidden]{display:none}
+
+/* móvil: el juego en horizontal; margen de seguridad y sin selección de texto (menú «Copiar / Consultar / Traducir» de iOS) */
+#kar-juego{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#kj-lienzo{-webkit-user-select:none;user-select:none}
+#kj-margenes{position:absolute;inset:0;pointer-events:none;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#kj-girar{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(18,0,43,.94);text-align:center;padding:24px}
+#kj-girar[hidden]{display:none}
+#kj-girar b{font-size:22px;color:var(--ama)}#kj-girar small{opacity:.8}
+.girar-tel{font-size:86px;line-height:1;animation:girar-tel 2.2s ease-in-out infinite}
+@keyframes girar-tel{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#kj-pausa{right:calc(12px + env(safe-area-inset-right))}
+#kj-saltar{right:calc(16px + env(safe-area-inset-right))}
