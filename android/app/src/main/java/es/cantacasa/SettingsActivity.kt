@@ -47,7 +47,7 @@ class SettingsActivity : KeyboardActivity() {
             fields[key] = e
             root.addView(e)
         }
-        section("Karaoke Miki · versión ${packageManager.getPackageInfo(packageName, 0).versionName}")
+        section("UltraStar Miki (Android TV) · versión ${packageManager.getPackageInfo(packageName, 0).versionName}")
         section("🖥 Servidor")
         field("host", "Dirección del NAS (IP)")
         field("user", "Usuario del NAS (mejor uno de solo lectura)")
@@ -76,6 +76,11 @@ class SettingsActivity : KeyboardActivity() {
             setOnCheckedChangeListener { _, checked -> prefs().edit().putBoolean("preview", checked).apply() }
         }
         root.addView(previewBox)
+        root.addView(CheckBox(this).apply {
+            text = "Descodificar el vídeo con el chip del aparato (puede tardar más en arrancar en algunas teles)"
+            isChecked = prefs().getBoolean("video_hw", false)
+            setOnCheckedChangeListener { _, checked -> prefs().edit().putBoolean("video_hw", checked).apply() }
+        })
         label("Tema visual")
         root.addView(Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, LOOK_NAMES)

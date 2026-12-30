@@ -32,7 +32,7 @@ Después pulsa **🔄 Actualizar** para que lea las canciones (la primera vez ta
 
 ## 🎮 Manejo con el mando
 - **Flechas** para moverte; **OK** para elegir; **Atrás** para volver.
-- **Mantener OK** sobre una carátula: **★ favorita**, **✏️ Editar** o **🗑️ Borrar** (estos dos abren la web, que es donde se hace).
+- **Mantener OK** sobre una carátula: **★ favorita**, **✏️ Editar** (la manda a la cola de edición de la web, para arreglarla luego desde un PC) o **🗑️ Borrar** (abre la web).
 - En el juego, **OK** abre el menú de pausa; **→** salta intro e instrumentales; **↑ / ↓** ajustan el desfase de la letra.
 - Con un **teclado USB** puedes escribir directamente para buscar; también hay **búsqueda por voz** con el micrófono del mando.
 

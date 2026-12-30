@@ -115,6 +115,12 @@ object Nas {
         ).use { f -> f.outputStream.use { it.write(bytes) } }
     }
 
+    /** Crea una carpeta de la biblioteca si no existe (para los ficheros propios de la app, p. ej. la cola de edición). */
+    fun ensureDir(context: Context, path: String) {
+        val disk = share(context)
+        if (!disk.folderExists(full(path))) disk.mkdir(full(path))
+    }
+
     fun uri(path: String): Uri = Uri.Builder().scheme("nas").path(path).build()
 }
 

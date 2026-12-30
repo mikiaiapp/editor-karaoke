@@ -37,8 +37,8 @@ class Video(
             if (event.type == MediaPlayer.Event.EncounteredError) onError()
         }
         val media = Media(vlc, Uri.fromFile(file))
-        // Los AVI antiguos se descodifican por programa: el chip del aparato es quien los lleva mal
-        media.setHWDecoderEnabled(!file.name.endsWith(".avi", ignoreCase = true), false)
+        // Por programa por defecto: arranca antes que con el chip del aparato, que en algunos tarda en iniciarse (se cambia en Ajustes)
+        media.setHWDecoderEnabled(context.prefs().getBoolean("video_hw", false) && !file.name.endsWith(".avi", ignoreCase = true), false)
         media.addOption(":start-time=${startMs / 1000.0}")
         player.media = media
         media.release()

@@ -59,10 +59,18 @@ class MainActivity : Activity() {
             clipChildren = false
         }
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        // Logo y nombre completo, como en la web: «UltraStar» en blanco y «Miki» en amarillo
+        bar.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.icon)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
         bar.addView(TextView(this).apply {
-            text = "🎤 Karaoke Miki"
+            text = android.text.SpannableString("UltraStar Miki").apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), 0, 9, 0)
+                setSpan(android.text.style.ForegroundColorSpan(YELLOW), 10, 14, 0)
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 14, 0)
+            }
             textSize = 24f
-            setTextColor(YELLOW)
             setPadding(0, 0, dp(16), 0)
         })
         search = EditText(this).apply {
@@ -230,13 +238,33 @@ class MainActivity : Activity() {
         val star = if (song.path in favorites()) "☆ Quitar de favoritas" else "★ Marcar como favorita"
         AlertDialog.Builder(this)
             .setTitle("${song.artist} - ${song.title}")
-            .setItems(arrayOf(star, "✏️ Editar (se abre en la web)", "🗑️ Borrar… (se abre en la web)")) { _, i ->
+            .setItems(arrayOf(star, "✏️ Editar (se añade a la cola del PC)", "🗑️ Borrar…")) { _, i ->
                 when (i) {
                     0 -> favorite(song)
-                    1 -> openWeb("editar", song.folder)
+                    1 -> queueEdit(song)
                     else -> openWeb("borrar", song.folder)
                 }
             }.showWithKeys()
+    }
+
+    /** Manda la canción a la cola de edición de la web (se hace luego desde un PC): deja un pequeño fichero en la biblioteca que la web recoge en un par de minutos. */
+    private fun queueEdit(song: SongEntry) {
+        thread {
+            val result = runCatching {
+                Nas.ensureDir(this, "_cola_edicion")
+                val note = org.json.JSONObject().put("time", System.currentTimeMillis()).put("player", History.recentPlayers(this).firstOrNull() ?: "Android TV")
+                    .put("path", song.path).put("title", song.title).put("artist", song.artist)
+                Nas.write(this, "_cola_edicion/${System.currentTimeMillis()}-${(1000..9999).random()}.json", note.toString().toByteArray(Charsets.UTF_8))
+            }
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (result.isSuccess) "Enviada a la cola de edición: aparecerá en la web en un par de minutos"
+                    else "No se pudo enviar (¿el usuario del NAS tiene permiso de escritura?)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun openWeb(action: String, folder: String) {
