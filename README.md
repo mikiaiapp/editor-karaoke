@@ -1,97 +1,108 @@
-# 🎤 UltraStar Editor Karaoke
+<p align="center">
+  <img src="docs/img/banner.png" alt="UltraStar Miki" width="420">
+</p>
 
-**UltraStar Editor Karaoke** es una aplicación web para **crear, revisar y corregir canciones de karaoke en formato UltraStar** (un `.txt` con la letra y las notas, más el vídeo y el audio). Descarga vídeos de YouTube, los convierte en canciones y te deja repasarlas en el navegador, con el vídeo y la letra moviéndose a la vez.
+<h1 align="center">🎤 UltraStar Miki</h1>
+<p align="center"><b>Tu karaoke de casa, completo y gratis: canta con puntos en la tele y en el navegador, baja vídeos de YouTube, conviértelos en canciones y corrígelas.</b></p>
 
-Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspberry Pi potente…) al que entras desde cualquier dispositivo de tu red.
+<p align="center">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-listo-2496ED?logo=docker&logoColor=white">
+  <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-app%20incluida-3DDC84?logo=android&logoColor=white">
+  <img alt="Formato" src="https://img.shields.io/badge/formato-UltraStar-ffd600">
+  <img alt="Idioma" src="https://img.shields.io/badge/idioma-espa%C3%B1ol-d81b60">
+</p>
 
-## ✨ Qué puedes hacer
+---
+
+## 🌟 ¿Qué es esto?
+
+**UltraStar Miki** convierte un ordenador pequeño de casa (un NAS, un mini‑PC o una Raspberry Pi potente) en un **karaoke completo**, parecido a SingStar o UltraStar Deluxe, pero hecho a tu medida:
+
 | | |
 |---|---|
-| 🎤 **Karaoke en el navegador** | Elige una canción, asigna un jugador a cada micrófono (dos si es un dúo) y canta: letra sílaba a sílaba, barras de tono, puntos como en la app de Android (9000 por notas, con las doradas dobles, y 1000 por frases) y pantalla final con récord y confeti. Funciona en PC (con dos micros USB, uno por canal) y en iPhone/iPad (un micro por dispositivo). **Necesita HTTPS** para usar el micrófono. |
-| 📝 **Cola de edición** | Desde la pantalla final del karaoke se puede marcar una canción «A editar»; el editor guarda la cola, avisa con una campana y un aviso (y, si lo permites, con una notificación del navegador) y la marca como hecha cuando se arregla. |
-| 🎵 **Biblioteca** | Selector de canciones con cuadrícula de carátulas: búsqueda por artista, título, género, idioma o año; orden por artista o título; vista de artistas; abecedario; novedades (último día, semana o mes); listas (favoritas ★, Navidad, infantiles, décadas) y estadísticas. |
-| ✏️ **Corregir la letra** | Edita cada frase como texto normal mientras suena el vídeo; la app reparte las sílabas sobre las notas. |
-| 👥 **Dúos** | Marca qué voz canta cada frase (a mano, por selección o en vivo con las teclas 1 · 2 · 3) y pon el nombre de cada cantante. |
-| 🗺️ **Mapa de la canción** | Una barra con todas las frases por colores; arrastra la barra blanca (con el ratón o el dedo) para moverte por el vídeo; los huecos sin letra salen marcados en rojo. |
-| 🗑 **Quitar frases** | Borra frases sueltas (o varias seleccionadas): en ese tramo no se pedirá cantar letra aunque se oigan coros. Se puede deshacer hasta guardar, y al guardar queda copia del `.txt` anterior. |
-| ✂️ **Recortar** | Quita el principio o el final de una canción (presentaciones, aplausos…) en el vídeo, el audio y la letra a la vez, a partir de donde dejes la barra blanca del mapa. Guarda antes una copia de los originales. |
-| 🔍 **Reconocer de nuevo un tramo** | Marca un tramo (o toca un hueco rojo) y la app vuelve a transcribirlo con más cuidado. Te enseña la letra propuesta y solo la sustituye si la aceptas; se puede deshacer. |
-| ⬇️ **Descargas de YouTube** | Pega el enlace de un vídeo o de una lista: se guarda en 1080p (o mp3) como `Artista_Título`. |
-| ⚙️ **Conversión automática** | Opcional: convierte cada vídeo descargado en una canción UltraStar completa (separa la voz, reconoce la letra y saca el tono de cada sílaba). |
-| 📋 **Limpiar tu lista de YouTube** | Opcional: al descargar una lista tuya, quita de ella cada vídeo ya bajado. |
-| 📱 **iPhone y móvil** | Diseño adaptable, icono en la pantalla de inicio (se puede «Añadir a pantalla de inicio»), zoom con la pinza y deslizar hacia abajo para actualizar. |
-| 👤 **Usuarios** | Cada persona tiene su cuenta, sus carpetas y sus credenciales. |
+| 🎤 **Cantar** | La letra va **sílaba a sílaba**, ves las notas, la app **escucha tu voz** con el micrófono y te da **puntos**, rachas, récords y clasificación. Uno o dos cantantes (dúos), modo fiesta con turnos… |
+| ⬇️ **Descargar** | Pegas un enlace de **YouTube** (un vídeo o una lista entera) y se guarda en tu biblioteca. |
+| 🔄 **Convertir** | La inteligencia artificial **saca la letra y las notas** del vídeo y crea la canción de karaoke por ti. |
+| ✏️ **Editar** | Corriges la letra, repartes las voces de un dúo, recortas la intro… con el vídeo sonando. |
+| 📺 **En la tele** | Una **app para Android TV** (incluida en este proyecto) para cantar en el salón con micrófonos USB. |
 
-## 🚀 Instalar con Docker
-Necesitas Docker y `docker compose`.
+Todo funciona **en tu casa, con tus canciones, sin suscripciones** y sin enviar tus datos a ningún servicio.
 
-1. Descarga el proyecto: `git clone https://github.com/mikiaiapp/editor-karaoke && cd editor-karaoke`
-2. Crea un fichero `.env` junto a `docker-compose.yml` con lo mínimo:
+```mermaid
+flowchart LR
+    A[▶️ YouTube] -->|⬇️ Descargas| B[(📁 Tu biblioteca<br/>de canciones)]
+    B -->|🔄 Conversión con IA| C[🎼 Canción UltraStar<br/>letra + notas]
+    C -->|✏️ Editor| C
+    C --> D[🌐 Karaoke en el navegador<br/>PC · iPad · iPhone]
+    C --> E[📺 Karaoke Miki<br/>Android TV]
+    D <-->|puntuaciones compartidas| E
+```
+
+## 🆚 ¿Qué hace cada parte?
+
+| Función | 🌐 Web (UltraStar Miki) | 📺 Android TV (Karaoke Miki) |
+|---|:---:|:---:|
+| Cantar con puntuación, dúos y modo fiesta | ✅ | ✅ |
+| Biblioteca con carátulas, listas, favoritas, novedades | ✅ | ✅ |
+| Puntuaciones, récords y clasificación (compartidas) | ✅ | ✅ |
+| ⬇️ **Descargar de YouTube** | ✅ | ❌ |
+| 🔄 **Convertir vídeos en canciones** | ✅ | ❌ |
+| ✏️ **Editar y borrar canciones** | ✅ | ❌ (abre la web) |
+| Micrófonos de karaoke USB en la tele | — | ✅ |
+
+> 💡 Lo normal: **cantas en la tele** y **preparas las canciones desde el ordenador o el móvil**.
+
+## ✨ Lo mejor
+
+- 🎶 **Letra sílaba a sílaba**, notas doradas con destellos, onda de cada micro, comentarios por frase y rachas 🔥.
+- 👥 **Dúos con dos micrófonos**, cada jugador con su nombre y su color.
+- 🎉 **Modo fiesta**: apuntas a los que juegan y la app reparte turnos y canciones al azar.
+- 🏆 **Puntos y récords** por canción y por persona (hoy, semana, mes, siempre).
+- 📚 Biblioteca con **carátulas**, búsqueda, artistas, listas («más cantadas», «sin probar», décadas…) y novedades.
+- 🤖 **Letra automática** con IA (Whisper) y separación de voz (Demucs) para crear canciones nuevas.
+- 🔐 **Cuentas con contraseña, Face ID / huella y verificación en dos pasos**.
+- 📱 Funciona en **iPhone, iPad, Android y PC**; se puede añadir a la pantalla de inicio.
+- 🐳 Se instala con **Docker** en unos minutos.
+
+## 🚀 Empezar en 10 minutos
+
+> Necesitas un equipo que esté siempre encendido (un NAS Synology/QNAP, un mini‑PC, un PC viejo…) con **Docker** instalado y una carpeta para las canciones.
+
+1. **Descarga el proyecto** (botón verde *Code → Download ZIP* o `git clone`).
+2. **Crea un fichero `.env`** junto a `docker-compose.yml`:
+   ```ini
+   JWT_SECRET=escribe-aqui-una-frase-larga-y-al-azar
+   BIBLIOTECA_PATH=/ruta/a/tu/carpeta/de/musica
    ```
-   JWT_SECRET=pon-aqui-una-cadena-larga-y-aleatoria
-   BIBLIOTECA_PATH=/ruta/de/tu/carpeta/de/musica
-   ```
-   `BIBLIOTECA_PATH` es **la única carpeta** que la app podrá ver: la que contiene (o contendrá) tus canciones y tus descargas. Las subcarpetas concretas las eliges después dentro de la app.
-3. Arranca: `docker compose up -d --build`
-4. Abre `http://<tu-servidor>:8097`, crea tu cuenta (la primera es la administradora) y sigue los pasos de abajo.
+3. **Arranca**: `docker compose up -d --build`
+4. **Abre** `http://IP-DE-TU-EQUIPO:8097`, crea tu cuenta (la primera es la administradora) y elige las carpetas en **Ajustes**.
 
-### Primer arranque
-1. **Verifica tu correo** (o, si no has configurado correo, busca el enlace en `docker logs editor-karaoke`).
-2. Ve a **⚙️ Ajustes → Carpetas** y pulsa **📂 Elegir** junto a «Canciones» y «Descargas». Se abre un explorador con las carpetas de tu biblioteca; puedes crear carpetas nuevas desde ahí.
-3. ¡Listo! Tus canciones aparecen en **🎵 Canciones**.
+👉 **Guía completa paso a paso, para todo tipo de equipos:** [docs/instalacion.md](docs/instalacion.md)
 
-### Variables (todas opcionales salvo las dos primeras)
-| Variable | Para qué sirve |
+## 📖 Documentación
+
+| Guía | Para qué |
 |---|---|
-| `JWT_SECRET` | **Obligatoria.** Cadena larga y aleatoria que firma las sesiones. Sin ella la app no arranca. |
-| `BIBLIOTECA_PATH` | **Obligatoria.** Carpeta de tu equipo que se pone a disposición de la app. |
-| `DATA_PATH` | Dónde guarda la base de datos, las copias de seguridad, las herramientas de procesado y los modelos (por defecto `./data`). |
-| `APP_URL` | La dirección con la que abres la app (la usan los enlaces de los correos). |
-| `PORT` | Puerto (8097 por defecto). |
-| `REGISTRO_ABIERTO` | `true` deja registrarse a cualquiera después del primer usuario (por defecto, cerrado; el administrador también lo cambia en Ajustes). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Correo saliente (verificación de cuenta y recuperar contraseña). |
-| `CENTRAL_EMAIL_URL`, `CENTRAL_EMAIL_KEY` | Alternativa a SMTP: un servicio propio que reciba `POST <URL>/send` con `{to, subject, text, html, key, fromName}`. |
+| 🛠️ [Instalación paso a paso](docs/instalacion.md) | Poner en marcha el servidor (Synology, Docker en PC, Raspberry…) y el acceso seguro (HTTPS) para el micrófono. |
+| 🎤 [Guía de uso](docs/guia-de-uso.md) | Cantar, modo fiesta, descargas, conversión y edición, explicado con ejemplos. |
+| 📺 [App de Android TV](docs/android-tv.md) | Instalar Karaoke Miki en la tele (⬇️ [descargar la última `.apk`](https://github.com/mikiaiapp/editor-karaoke/releases/latest)), conectar los micrófonos y ajustar el retardo. |
+| ⚡ [PC con tarjeta gráfica](docs/pc-con-gpu.md) | Hacer en minutos lo que un NAS tarda horas (letra automática y vídeos). |
+| ❓ [Preguntas frecuentes y glosario](docs/preguntas-frecuentes.md) | Si algo no funciona, empieza aquí. |
+| 🔧 [Referencia técnica](docs/referencia-tecnica.md) | Variables, seguridad, pruebas y estructura del proyecto. |
 
-Si no configuras correo, la app sigue funcionando y los enlaces salen en el registro del contenedor.
+## 🗂️ Qué hay en este repositorio
 
-## 🔐 Cuentas y seguridad
-- Registro con **correo y contraseña** (guardada con bcrypt) y verificación por correo.
-- **Claves de acceso (Face ID / huella / PIN)**: entra sin contraseña ni código con la verificación del propio dispositivo (WebAuthn). Se activan tras entrar (la app lo ofrece) o en Ajustes → Mi cuenta → «Face ID / huella en este dispositivo», que también lista y elimina las de otros dispositivos. **Solo funcionan por HTTPS** (o `localhost`): el navegador no las permite en `http://` con una IP. El dominio sale de `APP_URL` (o de `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGIN`); si cambias de dominio, las claves dejan de valer (la contraseña y el código, no).
-- **Verificación en dos pasos** opcional con cualquier app autenticadora (Google Authenticator, Authy, 1Password…), desde Ajustes → Mi cuenta.
-- Recuperación de contraseña por correo; sesiones de 30 días.
-- Esta aplicación **no está pensada para exponerse a internet tal cual**. Úsala en tu red local o por VPN; si la publicas, ponla detrás de HTTPS (proxy inverso), define `APP_URL` con `https://` y deja cerrado el registro.
+```
+├── server.py, auth.py, db.py …   Servidor web (Python, sin frameworks pesados)
+├── static/                        La aplicación web (karaoke, editor, descargas)
+├── procesado/                     Conversión con IA y programa auxiliar para PC con GPU
+├── android/                       App «Karaoke Miki» para Android TV (Kotlin)
+├── docs/                          Guías en español
+├── Dockerfile · docker-compose.yml
+└── tests/                         Pruebas automáticas
+```
 
-## ⚙️ Conversión de vídeos y reconocimiento de tramos
-Estas funciones usan modelos de inteligencia artificial (Whisper para la letra, Demucs para separar la voz). Para que la instalación sea ligera, **la app los instala por ti** la primera vez que lo pides (Ajustes → Procesado → «Instalar herramientas»): son unos 6–8 GB y entre 20 y 60 minutos, y el progreso se ve en **⬇️ Descargas**.
+## 🤝 Importante
 
-- Con una tarjeta gráfica NVIDIA va rápido; **sin ella es lento** (una canción completa puede tardar horas; un tramo corto, unos minutos).
-- Puedes dejar el procesado desactivado y usar solo las descargas y el editor.
-- Si ya tienes un entorno de Python con esas herramientas, apunta a él con `PROCESADO_PYTHON=/ruta/al/python` y no se instala nada.
-- Para el reconocimiento de tramos, la voz se obtiene restando el instrumental (`[INSTR].mp3`) a la canción cuando existe; si no, se separa con Demucs.
-
-## ▶️ Quitar de tu lista de YouTube lo ya descargado (opcional)
-Necesita una credencial propia y gratuita de Google; la guía paso a paso está en **Ajustes → YouTube**:
-1. En Google Cloud crea un proyecto y activa «YouTube Data API v3».
-2. Pantalla de consentimiento «Externo»: añade tu cuenta como usuario de prueba y pulsa «Publicar aplicación» (así el permiso no caduca).
-3. Crea un «ID de cliente de OAuth» de tipo «Aplicación de escritorio» y descarga el JSON.
-4. En la app: carga el JSON, pulsa «Obtener enlace», acepta el permiso y pega la dirección final en la que acaba el navegador.
-
-El JSON y el permiso se guardan solo en tu servidor, en una carpeta privada de tu usuario. La cuota gratuita permite unos 200 borrados al día. El vídeo no se borra de YouTube, solo sale de tu lista.
-
-## 🧪 Sin Docker
-Necesitas Python 3.11+ y `ffmpeg`: `pip install -r requirements.txt` y después
-`JWT_SECRET=… BIBLIOTECA_DIR=/ruta/a/tu/musica DATA_DIR=./datos python3 server.py`.
-
-## ✅ Pruebas
-- `python3 tests/test_ultrastar.py`: lectura y escritura del formato y reparto de sílabas.
-- `node tests/prueba_passkeys.mjs` (con la app en marcha y un usuario verificado sin doble factor; variables en su cabecera, modo `AUTH_MODE=jsoncookie`): 23 comprobaciones de las claves de acceso con un autenticador simulado.
-- `node tests/prueba_karaoke.mjs`: detección de tono (YIN) y puntuación del modo karaoke sin navegador.
-- `python3 tests/test_app.py`: usuarios, doble factor, recuperación, ajustes, explorador de carpetas, canciones y guardado contra un servidor temporal (no envía correos).
-
-## 🗺️ En el horizonte
-- Recortar la presentación y la despedida del vídeo.
-- Línea de tiempo con onda de audio para ajustar los tiempos arrastrando.
-
-## Vídeos compatibles con el navegador
-
-Los vídeos antiguos (AVI/mpeg4, FLV…) no se pueden ver en el navegador. La app los detecta y, si en Ajustes está activado «Usar el PC para el trabajo pesado», los convierte en el PC (con GPU si la hay) a un fichero `<nombre>.web.mp4` junto al original, que no se toca. Si no hay PC, los convierte el propio servidor. Los vídeos que descarga la app salen ya en MP4 H.264 + AAC. En Ajustes, «Prepararlos todos en el PC» convierte toda la biblioteca de una vez. Para activarlo hay que volver a ejecutar `Instalar_automatico.bat` en el PC.
+- Las canciones, vídeos y letras que uses son **tuyos y de sus autores**: usa solo contenido que tengas derecho a usar (por ejemplo, para uso personal).
+- La aplicación está pensada para **tu red de casa**. Si la abres a internet, hazlo siempre detrás de **HTTPS** (la guía lo explica).

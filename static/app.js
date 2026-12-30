@@ -150,19 +150,19 @@ function pintarLista() {
     const grupos = new Map();
     ls.forEach((c) => { const k = claveArtista(c); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
     const arr = [...grupos.values()];
-    for (const gr of arr.slice(0, 600)) {
+    for (const gr of arr) {
       const primero = gr.find((c) => c.cover) || gr[0];
       g.append(tarjeta(gr[0].artista || "—", gr.length === 1 ? "1 canción" : gr.length + " canciones", primero.cover, primero.nombre, () => { S.artista = claveArtista(gr[0]); pintarLista(); scrollTo(0, 0); }));
     }
     $("estado-lista").textContent = arr.length + " artistas · " + ls.length + " canciones";
   } else {
-    for (const c of ls.slice(0, 600)) {
+    for (const c of ls) {
       const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
       star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
       const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
       g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]])));
     }
-    $("estado-lista").textContent = ls.length + " canciones" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
+    $("estado-lista").textContent = ls.length + " canciones";
   }
   pintarEstadisticas();
 }

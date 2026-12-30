@@ -1,0 +1,11 @@
+<resources>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+        <item name="android:colorAccent">#FFD600</item>
+    </style>
+    <style name="Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorAccent">#FFD600</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+    </style>
+</resources>
