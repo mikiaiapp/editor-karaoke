@@ -483,3 +483,10 @@ button.logo,button.logo span{color:#ffd600}
 .fi-sub{font-size:20px;color:var(--ama);margin:18px 0 6px;font-weight:700}
 .fi-fila{display:flex;gap:12px;padding:6px 4px;font-size:17px;border-bottom:1px solid rgba(255,255,255,.1)}.fi-pos{width:26px}.fi-nom{flex:1;font-weight:700}.fi-can{opacity:.7;font-size:14px}
 #vista-fiesta .fila{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+/* logo de la app de Android TV: icono y rótulo blanco + amarillo */
+button.logo{display:flex;align-items:center;gap:8px;font-size:24px;line-height:1;outline:none}
+button.logo:focus:not(:focus-visible){outline:none;box-shadow:none}
+.logo-img{height:40px;width:40px;border-radius:10px;flex:none}
+button.logo span{color:#fff;font-weight:800;letter-spacing:.01em}
+button.logo span b{color:#ffd600}
+@media (max-width:520px){button.logo span{display:none!important}}
