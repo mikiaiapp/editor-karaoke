@@ -152,7 +152,8 @@ def _descarga(t):
         if not vid:
             continue
         nombre = nombre_cancion(e.get("title"))
-        _log(t["id"], "(%d/%d) %s" % (i + 1, len(entradas), nombre))
+        ancho = max(2, len(str(len(entradas))))                      # «XX/YY»: número de canción de la lista / total
+        _log(t["id"], "%0*d/%0*d · %s" % (ancho, i + 1, ancho, len(entradas), nombre))
         with yt_dlp.YoutubeDL(dict(base, outtmpl=os.path.join(carpeta, nombre + ".%(ext)s"))) as y:
             r = y.extract_info("https://www.youtube.com/watch?v=" + vid, download=True)
         if not r:
