@@ -23,7 +23,8 @@ small{color:var(--suave)}
 .espacio{flex:1}
 .logo{font-size:22px;white-space:nowrap}
 .logo span{color:#fff}.logo b{color:var(--ama)}
-.logo.grande{font-size:30px;text-align:center}
+.logo.grande{font-size:28px;text-align:center;white-space:normal;line-height:1.2}
+.logo.grande span{display:block;font-size:.62em;letter-spacing:.28em;text-transform:uppercase;color:var(--lila)}
 .insignia{font-style:normal;font-size:11px;background:var(--mag);border-radius:10px;padding:1px 7px}
 
 /* ---- acceso ---- */
