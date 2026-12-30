@@ -409,3 +409,4 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
   #editor-cab #titulo{order:3;flex:1 1 100%;font-size:14px;margin-top:-2px}
   #seleccion{margin:0}
 }
+.kp-sel{display:flex;gap:8px}.kp-sel select{flex:1;min-width:0}.kp-sel button{flex:none;white-space:nowrap}

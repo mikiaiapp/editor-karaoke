@@ -159,6 +159,46 @@ def validar_carpeta(ruta):
     return os.path.realpath(ruta)
 
 
+# ---------- Puntuaciones compartidas con la app de karaoke de Android (_puntuaciones.jsonl en la carpeta de canciones) ----------
+def _jsonl_ruta(uid):
+    r = raiz(uid)
+    return os.path.join(r, "_puntuaciones.jsonl") if r else None
+
+
+def jsonl_leer(uid):
+    f, filas = _jsonl_ruta(uid), []
+    if not f or not os.path.isfile(f):
+        return filas
+    try:
+        for linea in open(f, encoding="utf-8", errors="replace"):
+            try:
+                d = json.loads(linea)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and "player" in d and "score" in d:
+                filas.append(d)
+    except OSError:
+        pass
+    return filas
+
+
+def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, corta=False):
+    """Añade una línea por jugador con el mismo formato que la app de Android; ella la fusionará en su próxima sincronización."""
+    f = _jsonl_ruta(uid)
+    txt = fichero_txt(carpeta)
+    if not f or not txt:
+        return False
+    ahora = int(time.time() * 1000)
+    try:
+        with open(f, "a", encoding="utf-8") as fh:
+            for j in jugadores:
+                fh.write(json.dumps({"time": ahora, "player": str(j.get("nombre", ""))[:40] or "Jugador", "title": ("%s - %s" % (artista, titulo)) if artista and titulo else (titulo or c),
+                                     "path": c + "/" + os.path.basename(txt), "score": int(j.get("puntos", 0)), "difficulty": tolerancia_idx, "short": corta}, ensure_ascii=False) + "\n")
+        return True
+    except OSError:
+        return False
+
+
 # ---------- HTTP ----------
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -274,17 +314,24 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/passkeys":
             return self._json(passkeys.listar(uid))
         if ruta == "/api/karaoke/jugadores":
-            filas = db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador ORDER BY f DESC LIMIT 30", (uid,))
-            return self._json({"jugadores": [f["jugador"] for f in filas]})
+            ultimo = {f["jugador"]: f["f"] for f in db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador", (uid,))}
+            for d in jsonl_leer(uid):                      # también los jugadores de la app de Android
+                ultimo[d["player"]] = max(ultimo.get(d["player"], 0), d.get("time", 0) / 1000)
+            return self._json({"jugadores": [n for n, _ in sorted(ultimo.items(), key=lambda x: -x[1])][:30]})
         if ruta == "/api/cola":
             pend = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha FROM cola_edicion WHERE usuario_id=? AND estado='pendiente' ORDER BY fecha", (uid,))
             hechas = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha,resuelta FROM cola_edicion WHERE usuario_id=? AND estado='hecha' ORDER BY resuelta DESC LIMIT 10", (uid,))
             return self._json({"pendientes": [dict(p) for p in pend], "hechas": [dict(h) for h in hechas]})
         if ruta == "/api/karaoke/historial":
             c = q.get("c", [""])[0]
-            filas = db.q("SELECT fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces FROM puntuaciones WHERE usuario_id=? AND cancion=? ORDER BY puntos DESC, fecha DESC LIMIT 10", (uid, c))
-            veces = db.uno("SELECT COUNT(*) AS n FROM puntuaciones WHERE usuario_id=? AND cancion=?", (uid, c))["n"]
-            return self._json({"mejores": [dict(f) for f in filas], "veces": veces})
+            filas = [dict(f) for f in db.q("SELECT fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces FROM puntuaciones WHERE usuario_id=? AND cancion=?", (uid, c))]
+            propias = [(f["jugador"], f["puntos"], f["fecha"]) for f in filas]
+            for d in jsonl_leer(uid):                      # y las de la app de Android (mismo fichero de copia); las de la web ya están, no se cuentan dos veces
+                f = d.get("time", 0) / 1000
+                if str(d.get("path", "")).startswith(c + "/") and not d.get("short") and not any(j == d["player"] and p == int(d["score"]) and abs(t - f) < 5 for j, p, t in propias):
+                    filas.append({"fecha": f, "jugador": d["player"], "puntos": int(d["score"]), "dificultad": "", "voces": "android"})
+            filas.sort(key=lambda f: (-f["puntos"], -f["fecha"]))
+            return self._json({"mejores": filas[:10], "veces": len(filas)})
         if ruta == "/api/explorar":
             return self._json(explorar(q.get("ruta", [""])[0]))
         if ruta == "/api/cancion":
@@ -439,7 +486,9 @@ class Manejador(BaseHTTPRequestHandler):
                             (uid, d["c"], str(d.get("titulo", ""))[:120], str(d.get("artista", ""))[:120], ahora, str(j.get("nombre", ""))[:40] or "Jugador",
                              int(j.get("puntos", 0)), int(j.get("notas", 0)), int(j.get("doradas", 0)), int(j.get("frases", 0)), int(j.get("precision", 0)),
                              str(d.get("dificultad", ""))[:20], str(d.get("voces", ""))[:20]))
-            return self._json({"ok": True})
+            dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
+            compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif)
+            return self._json({"ok": True, "compartido": compartido})
         if ruta == "/api/favorita":
             if not carpeta_segura(uid, d["c"]):
                 raise ValueError("canción no encontrada")

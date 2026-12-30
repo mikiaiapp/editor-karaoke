@@ -155,7 +155,7 @@ registerProcessor('captura',Captura);`;
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* */ } };
   const leer = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   function cabecera(clave) { const c = (K.modelo.cabeceras.find(([k]) => k === clave) || [])[1]; return c || ""; }
-  const NUEVO = "__nuevo__", NADIE = "";
+  const NUEVO = "__nuevo__", NADIE = "", ELIGE = "__elige__";
   async function jugadoresConocidos() {
     let lista = [];
     try { lista = JSON.parse(leer("ek_kar_jugadores", "[]")); } catch (e) { /* */ }
@@ -165,9 +165,10 @@ registerProcessor('captura',Captura);`;
   function rellenarUsuarios(sel, nombres, actual, conNadie, textoNadie) {
     sel.replaceChildren();
     if (conNadie) sel.append(el("option", {value: NADIE, textContent: textoNadie}));
+    else sel.append(el("option", {value: ELIGE, textContent: nombres.length ? "Elige un jugador…" : "Añade un jugador con «➕ Nuevo»"}));
     nombres.forEach((n) => sel.append(el("option", {value: n, textContent: "👤 " + n})));
     sel.append(el("option", {value: NUEVO, textContent: "➕ Jugador nuevo…"}));
-    sel.value = nombres.includes(actual) || (conNadie && actual === NADIE) ? actual : (nombres[0] !== undefined ? nombres[0] : (conNadie ? NADIE : NUEVO));
+    sel.value = nombres.includes(actual) || (conNadie && actual === NADIE) ? actual : (conNadie ? NADIE : (nombres[0] !== undefined ? nombres[0] : ELIGE));
     sel.dataset.anterior = sel.value;
   }
   function alCambiarUsuario(sel) {
@@ -183,6 +184,8 @@ registerProcessor('captura',Captura);`;
     sel.dataset.anterior = sel.value;
     actualizarCantar();
   }
+  $("kp-mas1").onclick = () => { $("kp-u1").value = NUEVO; alCambiarUsuario($("kp-u1")); };
+  $("kp-mas2").onclick = () => { $("kp-u2").value = NUEVO; alCambiarUsuario($("kp-u2")); };
   $("kp-u1").onchange = () => alCambiarUsuario($("kp-u1"));
   $("kp-u2").onchange = () => alCambiarUsuario($("kp-u2"));
   async function preparar(nombre) {
@@ -221,9 +224,10 @@ registerProcessor('captura',Captura);`;
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
     if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso (solo la primera vez)."; return; }
     const falta2 = dosMicros() && K.canales < 2;
-    b.textContent = "▶ ¡A cantar!"; b.disabled = falta2 || $("kp-u1").value === NUEVO;
+    const sinJugador = $("kp-u1").value === NUEVO || $("kp-u1").value === ELIGE;
+    b.textContent = "▶ ¡A cantar!"; b.disabled = falta2 || sinJugador;
     msg.textContent = falta2 ? "⚠️ Este micrófono es de un solo canal: para dos cantantes hace falta una entrada estéreo (por ejemplo, el receptor USB de dos micros en el PC). Pon «Nadie» en el micro 2." :
-      "✅ Micrófono activo (" + K.canales + (K.canales === 1 ? " canal" : " canales") + "). Si quieres comprobarlo, mira las barras en Opciones.";
+      (sinJugador ? "👤 Elige o añade el jugador del micro 1 para poder cantar." : "✅ Micrófono activo (" + K.canales + (K.canales === 1 ? " canal" : " canales") + "). Si quieres comprobarlo, mira las barras en Opciones.");
   }
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
   $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; };

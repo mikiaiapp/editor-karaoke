@@ -149,6 +149,15 @@ try:
                                  "jugadores": [{"nombre": "Ana", "puntos": 7000, "notas": 6000, "doradas": 500, "frases": 500, "precision": 80}]})
     h = d("/api/karaoke/historial?c=" + urllib.request.quote("Artista - Tema"))
     assert h["veces"] == 1 and h["mejores"][0]["puntos"] == 7000 and d("/api/karaoke/jugadores")["jugadores"] == ["Ana"]
+    # historial compartido con la app de Android: _puntuaciones.jsonl en la carpeta de canciones
+    lineas = [json.loads(x) for x in open(os.path.join(canc, "_puntuaciones.jsonl"), encoding="utf-8")]
+    assert lineas[-1]["player"] == "Ana" and lineas[-1]["score"] == 7000 and lineas[-1]["path"] == "Artista - Tema/Artista - Tema.txt" and lineas[-1]["difficulty"] == 0 and lineas[-1]["short"] is False, lineas
+    with open(os.path.join(canc, "_puntuaciones.jsonl"), "a", encoding="utf-8") as fh:                                 # una puntuación hecha en el deco
+        fh.write(json.dumps({"time": int(time.time() * 1000) - 60000, "player": "Mari", "title": "Artista - Tema", "path": "Artista - Tema/Artista - Tema.txt", "score": 8123, "difficulty": 0, "short": False}) + "\n")
+        fh.write(json.dumps({"time": 1, "player": "Corta", "title": "x", "path": "Artista - Tema/Artista - Tema.txt", "score": 9999, "difficulty": 0, "short": True}) + "\n")
+    assert set(d("/api/karaoke/jugadores")["jugadores"]) == {"Ana", "Mari", "Corta"}
+    h = d("/api/karaoke/historial?c=" + urllib.request.quote("Artista - Tema"))
+    assert h["veces"] == 2 and h["mejores"][0]["jugador"] == "Mari" and h["mejores"][0]["puntos"] == 8123, h        # sin duplicar la de la web; la versión corta no cuenta
     d("/api/favorita", {"c": "Artista - Tema", "valor": True})
     assert d("/api/canciones")[0]["fav"] is True
     d("/api/favorita", {"c": "../x", "valor": True}, 400)
