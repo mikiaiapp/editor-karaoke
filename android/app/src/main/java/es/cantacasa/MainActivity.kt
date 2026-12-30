@@ -181,21 +181,27 @@ class MainActivity : Activity() {
                 }.showWithKeys()
         }
         filters.addView(lists, LinearLayout.LayoutParams(-2, dp(36)))
+        // El icono 🎤 también recibe el foco del mando (es pulsable): el marco se pinta con el foco en cualquiera de los dos
+        val mic = TextView(this).apply {
+            text = "🎤"
+            textSize = 18f
+            setPadding(dp(12), 0, dp(4), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            setOnClickListener { askInput() }
+        }
         val box = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(0x33FFFFFF)
-            addView(TextView(context).apply {
-                text = "🎤"
-                textSize = 18f
-                setPadding(dp(12), 0, 0, 0)
-                setOnClickListener { askInput() }
-            })
+            addView(mic)
             addView(search, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        search.setOnFocusChangeListener { _, focused ->
+        val ring = { focused: Boolean ->
             // Con el foco, el mismo marco amarillo y fondo que el resto de botones
             box.background = if (focused) rounded(0xFFD81B60.toInt(), YELLOW).apply { setStroke(dp(5), YELLOW) } else rounded(0x33FFFFFF)
         }
+        search.setOnFocusChangeListener { _, focused -> ring(focused || mic.isFocused) }
+        mic.setOnFocusChangeListener { _, focused -> ring(focused || search.isFocused) }
         filters.addView(box, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) })
         root.addView(bar)
         root.addView(letters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
