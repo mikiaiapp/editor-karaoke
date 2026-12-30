@@ -228,6 +228,7 @@ function deshacer() {
 }
 async function guardar() {
   if (!S.nombre || S.modelo.relativo) return;
+  if (!S.modelo.lineas.length) { alert("La canción se quedaría sin ninguna frase. Deshaz el último cambio (Ctrl+Z) antes de guardar."); return; }
   const m = S.modelo;
   if ($("esduo").checked) m.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"];
   else { m.cantantes = null; m.lineas.forEach((l) => { l.voz = 1; }); }
@@ -261,7 +262,9 @@ function pintarLineas() {
     const txt = el("input", {className: "texto", value: textoLinea(l), spellcheck: false});
     txt.onchange = () => corregirTexto(i, txt);
     txt.onfocus = () => { if (!$("video").paused) $("video").pause(); };
-    li.append(num, rel, voces, txt);
+    const quitar = el("button", {className: "quitar", textContent: "🗑", title: "Quitar esta frase de la canción (no se pedirá cantarla; se puede deshacer con Ctrl+Z)"});
+    quitar.onclick = () => quitarLineas([i]);
+    li.append(num, rel, voces, txt, quitar);
     ol.append(li);
   });
   S.sel.forEach((i) => ol.children[i] && ol.children[i].classList.add("sel"));
@@ -281,6 +284,18 @@ function actualizarNombresVoces() {
 function refrescarBotonesPlay() {
   const sonando = !$("video").paused;
   [...$("lineas").children].forEach((li, i) => { const b = li.querySelector(".reloj"); if (b) b.textContent = ((sonando && i === S.activa) ? "⏸ " : "▶ ") + b.dataset.t; });
+}
+function quitarLineas(indices) {
+  if (!indices.length) return;
+  if (indices.length > 1 && !confirm("Se quitarán " + indices.length + " frases de la canción: en ese tiempo no se pedirá cantar letra (el audio sigue sonando). Se puede deshacer con Ctrl+Z hasta que guardes. ¿Seguir?")) return;
+  const pos = $("lineas").scrollTop;
+  antesDeCambiar();
+  const fuera = new Set(indices);
+  S.modelo.lineas = S.modelo.lineas.filter((_, i) => !fuera.has(i));
+  S.sel.clear(); S.ultimo = null; S.activa = -1;
+  pintarLineas();
+  actualizarSeleccion();
+  $("lineas").scrollTop = pos;
 }
 function filaVoz(i) {
   const li = $("lineas").children[i];
@@ -321,13 +336,15 @@ function seleccionar(i, rango) {
   actualizarSeleccion();
 }
 function actualizarSeleccion() {
-  const mostrar = S.sel.size > 0 && $("esduo").checked;
-  $("seleccion").hidden = !mostrar;
-  $("nsel").textContent = S.sel.size + " frases seleccionadas →";
+  $("seleccion").hidden = S.sel.size === 0;
+  $("sel-voces").hidden = !$("esduo").checked;
+  $("nsel").textContent = S.sel.size + (S.sel.size === 1 ? " frase seleccionada" : " frases seleccionadas");
 }
-document.querySelectorAll("#seleccion button").forEach((b) => {
+document.querySelectorAll("#seleccion [data-voz]").forEach((b) => {
   b.onclick = () => { asignar([...S.sel], +b.dataset.voz); };
 });
+$("sel-borrar").onclick = () => quitarLineas([...S.sel].sort((x, y) => x - y));
+$("sel-nada").onclick = () => { S.sel.clear(); S.ultimo = null; [...$("lineas").children].forEach((li) => li.classList.remove("sel")); actualizarSeleccion(); };
 
 
 // ---------- Reproducción y karaoke ----------

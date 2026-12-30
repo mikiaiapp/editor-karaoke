@@ -11,6 +11,7 @@ Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspb
 | ✏️ **Corregir la letra** | Edita cada frase como texto normal mientras suena el vídeo; la app reparte las sílabas sobre las notas. |
 | 👥 **Dúos** | Marca qué voz canta cada frase (a mano, por selección o en vivo con las teclas 1 · 2 · 3) y pon el nombre de cada cantante. |
 | 🗺️ **Mapa de la canción** | Una barra con todas las frases por colores; arrastra la barra blanca (con el ratón o el dedo) para moverte por el vídeo; los huecos sin letra salen marcados en rojo. |
+| 🗑 **Quitar frases** | Borra frases sueltas (o varias seleccionadas): en ese tramo no se pedirá cantar letra aunque se oigan coros. Se puede deshacer hasta guardar, y al guardar queda copia del `.txt` anterior. |
 | ✂️ **Recortar** | Quita el principio o el final de una canción (presentaciones, aplausos…) en el vídeo, el audio y la letra a la vez, a partir de donde dejes la barra blanca del mapa. Guarda antes una copia de los originales. |
 | 🔍 **Reconocer de nuevo un tramo** | Marca un tramo (o toca un hueco rojo) y la app vuelve a transcribirlo con más cuidado. Te enseña la letra propuesta y solo la sustituye si la aceptas; se puede deshacer. |
 | ⬇️ **Descargas de YouTube** | Pega el enlace de un vídeo o de una lista: se guarda en 1080p (o mp3) como `Artista_Título`. |

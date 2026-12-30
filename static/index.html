@@ -114,13 +114,13 @@
         <button id="t-aplicar" class="principal" type="button">✅ Aplicar y sustituir las frases del tramo</button>
       </div>
     </details>
-    <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda</div>
+    <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda · 🗑 quita una frase (ese tramo ya no pide cantar)</div>
     </div>
     <div id="col-der">
       <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
       <div id="seleccion" hidden>
         <span id="nsel"></span>
-        <button data-voz="1" class="v1" id="sel-v1">Voz 1</button><button data-voz="2" class="v2" id="sel-v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+        <span id="sel-voces"><button data-voz="1" class="v1" id="sel-v1">Voz 1</button> <button data-voz="2" class="v2" id="sel-v2">Voz 2</button> <button data-voz="3" class="v3">Ambos</button></span> <button id="sel-borrar" title="Quita las frases seleccionadas de la canción (no se pedirá cantarlas)">🗑 Quitar frases</button> <button id="sel-nada" title="Deseleccionar">✖</button>
       </div>
       <div id="cab-letra">
         <label class="check" title="Activa las dos voces: aparecen los botones 1 · 2 · ⇄ en cada frase y la canción se guarda con dos cantantes"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Dúo</label>
