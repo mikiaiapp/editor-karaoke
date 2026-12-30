@@ -49,11 +49,12 @@ Object.assign(S, {orden: "artista", verArtistas: false, dias: 0, lista: [], list
 S.lista = [];
 async function cargarLista() {
   S.lista = await api("/api/canciones");
-  if (!S.ajustes) { try { S.ajustes = (await api("/api/ajustes")).ajustes; } catch (e) { /* */ } }
+  try { S.ajustes = (await api("/api/ajustes")).ajustes; } catch (e) { /* sin sesión */ }     // siempre al día: se acaba de poder cambiar en Ajustes
   const vacia = !S.ajustes || !S.ajustes.canciones;
   $("bienvenida").hidden = !vacia;
   $("panel-canciones").hidden = vacia;
   pintarLista();
+  if (!vacia && !S.lista.length) $("estado-lista").textContent = "No hay canciones en " + S.ajustes.canciones + ". Cada canción debe estar en su propia subcarpeta, con su fichero .txt.";
 }
 const sinTildes = (t) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const claveArtista = (c) => sinTildes((c.artista || "").trim());
@@ -666,6 +667,7 @@ $("a-guardar").onclick = async () => {
     await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked,
       idioma: $("a-idioma").value, modelo: $("a-modelo").value, quitar_de_lista: $("a-quitar").checked});
     $("a-msg").textContent = "✅ Guardado";
+    S.ajustes = (await api("/api/ajustes")).ajustes;
   } catch (e) { $("a-msg").textContent = "⚠️ " + e.message; }
 };
 $("h-instalar").onclick = async () => {
