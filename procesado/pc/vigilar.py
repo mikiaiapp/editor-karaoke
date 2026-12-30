@@ -111,6 +111,8 @@ def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note
                 raise RuntimeError(f"no encuentro la canción «{d['cancion']}» en {news.parent}")
             cmd = [str(python), str(here / "tramo.py"), "--cancion", str(cancion), "--ini", str(d["ini"]), "--fin", str(d["fin"]),
                    "--local", str(base), "--salida", str(salida), "--idioma", d.get("idioma") or "es", "--calidad", d.get("calidad") or "normal"]
+            if d.get("txt"):
+                cmd += ["--txt", d["txt"]]
             if d.get("modelo"):
                 cmd += ["--modelo", d["modelo"]]
         note(f"{tipo} {ident}: " + (f"{d['cancion']} {d['ini']}-{d['fin']} s" if tipo == "tramo" else f"{len(d.get('carpetas') or []) or 'toda la biblioteca'}"))

@@ -35,8 +35,15 @@ def raiz(uid):
     return os.path.realpath(c) if c else ""
 
 
+def partir(nombre):
+    """El id de una canción es su carpeta; si la carpeta tiene varios .txt (versiones [MULTI], dúos…), las demás son «carpeta::fichero» (sin .txt)."""
+    c, _, v = (nombre or "").partition("::")
+    return c, (v or None)
+
+
 def carpeta_segura(uid, nombre):
     r = raiz(uid)
+    nombre = partir(nombre)[0]
     if not r or not nombre or "/" in nombre or "\\" in nombre or nombre in IGNORAR or nombre.startswith("."):
         return None
     ruta = os.path.realpath(os.path.join(r, nombre))
@@ -103,9 +110,28 @@ def cabeceras_rapidas(ruta):
     return cab
 
 
-def fichero_txt(carpeta):
-    t = sorted(f for f in os.listdir(carpeta) if f.lower().endswith(".txt") and not f.startswith("."))
+def txts_de(carpeta):
+    return sorted((f for f in os.listdir(carpeta) if f.lower().endswith(".txt") and not f.startswith(".")), key=lambda f: ("[" in f, f))     # primero la versión normal, luego las [MULTI], etc.
+
+
+def fichero_txt(carpeta, variante=None):
+    t = txts_de(carpeta)
+    if variante:
+        return next((os.path.join(carpeta, f) for f in t[1:] if os.path.splitext(f)[0] == variante), None)
     return os.path.join(carpeta, t[0]) if t else None
+
+
+def txt_de(uid, nombre):
+    c = carpeta_segura(uid, nombre)
+    return c and fichero_txt(c, partir(nombre)[1])
+
+
+def id_cancion(uid, ruta):
+    """«carpeta/fichero.txt» (así guarda las puntuaciones la app de Android) → id de la canción en la web."""
+    carp, _, fich = str(ruta).partition("/")
+    c = carpeta_segura(uid, carp)
+    t = txts_de(c) if c else []
+    return carp if (not t or fich == t[0] or "/" in fich) else carp + "::" + os.path.splitext(fich)[0]
 
 
 def listar(uid):
@@ -115,21 +141,25 @@ def listar(uid):
     res = []
     for n in sorted(os.listdir(r), key=str.lower):
         c = carpeta_segura(uid, n)
-        txt = c and fichero_txt(c)
-        if not txt:
-            continue
-        mt = int(os.path.getmtime(txt))
-        clave = (txt, mt, os.path.getsize(txt))
-        if clave not in _cache_lista:
-            try:
-                crudo = open(txt, "rb").read().replace(b"\r", b"")
-            except OSError:
-                crudo = b""
-            cab = cabeceras_rapidas(txt)
-            _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
-                                   "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
-                                   "cover": imagen_de_portada(c, cab, txt), "video": fichero_real(c, cab.get("VIDEO"))}
-        res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
+        for k, fichero in enumerate(txts_de(c) if c else []):
+            txt = os.path.join(c, fichero)
+            nid = n if k == 0 else n + "::" + os.path.splitext(fichero)[0]
+            mt = int(os.path.getmtime(txt))
+            clave = (txt, mt, os.path.getsize(txt))
+            if clave not in _cache_lista:
+                try:
+                    crudo = open(txt, "rb").read().replace(b"\r", b"")
+                except OSError:
+                    crudo = b""
+                cab = cabeceras_rapidas(txt)
+                _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
+                                       "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
+                                       "cover": imagen_de_portada(c, cab, txt), "video": fichero_real(c, cab.get("VIDEO"))}
+            e = dict(_cache_lista[clave], nombre=nid, mtime=mt)
+            m = re.search(r"\[([^\]]+)\]\s*$", os.path.splitext(fichero)[0])
+            if k and m:
+                e["titulo"] = "%s [%s]" % (e["titulo"], m.group(1))        # p. ej. «Felicidad [MULTI]»
+            res.append(e)
     # «añadida»: igual que la app de karaoke: la primera vez que la biblioteca ve una canción; en la primera lectura de la biblioteca
     # no hay novedades (todo estaba ya) y después cada canción nueva cuenta desde el momento en que aparece.
     vistas = {x["nombre"]: x["visto"] for x in db.q("SELECT nombre, visto FROM vistas WHERE usuario_id=?", (uid,))}
@@ -143,7 +173,8 @@ def listar(uid):
         c.pop("video", None)
         c["veces"] = veces.get(c["nombre"], 0)
         if c["nombre"] not in vistas:
-            vistas[c["nombre"]] = 0 if primera else ahora
+            base = partir(c["nombre"])[0]
+            vistas[c["nombre"]] = vistas[base] if base in vistas else (0 if primera else ahora)      # una versión más de una canción que ya estaba no es una novedad
             db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
         c["anadida"] = vistas[c["nombre"]]
         c["fav"] = c["nombre"] in favs
@@ -152,7 +183,7 @@ def listar(uid):
 
 def cancion(uid, nombre):
     c = carpeta_segura(uid, nombre)
-    txt = c and fichero_txt(c)
+    txt = txt_de(uid, nombre)
     if not txt:
         return None
     modelo, cod = u.leer_fichero(txt)
@@ -165,7 +196,7 @@ def cancion(uid, nombre):
 
 def guardar(uid, nombre, modelo):
     c = carpeta_segura(uid, nombre)
-    txt = c and fichero_txt(c)
+    txt = txt_de(uid, nombre)
     if not txt:
         raise ValueError("canción no encontrada")
     for l in modelo["lineas"]:
@@ -323,7 +354,7 @@ def jsonl_leer(uid):
 def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, corta=False):
     """Añade una línea por jugador con el mismo formato que la app de Android; ella la fusionará en su próxima sincronización."""
     f = _jsonl_ruta(uid)
-    txt = fichero_txt(carpeta)
+    txt = fichero_txt(carpeta, partir(c)[1])
     if not f or not txt:
         return False
     ahora = int(time.time() * 1000)
@@ -331,7 +362,7 @@ def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, co
         with open(f, "a", encoding="utf-8") as fh:
             for j in jugadores:
                 fh.write(json.dumps({"time": ahora, "player": str(j.get("nombre", ""))[:40] or "Jugador", "title": ("%s - %s" % (artista, titulo)) if artista and titulo else (titulo or c),
-                                     "path": c + "/" + os.path.basename(txt), "score": int(j.get("puntos", 0)), "difficulty": tolerancia_idx, "short": corta}, ensure_ascii=False) + "\n")
+                                     "path": partir(c)[0] + "/" + os.path.basename(txt), "score": int(j.get("puntos", 0)), "difficulty": tolerancia_idx, "short": corta}, ensure_ascii=False) + "\n")
         return True
     except OSError:
         return False
@@ -349,7 +380,7 @@ def puntuaciones_todas(uid):
         if d.get("short") or any(j == d["player"] and p == int(d["score"]) and abs(x - t) < 5 for j, p, x in propias):
             continue
         ruta = str(d.get("path", ""))
-        filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": ruta.split("/")[0], "titulo": d.get("title") or ruta})
+        filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": id_cancion(uid, ruta), "titulo": d.get("title") or ruta})
     return filas
 
 
@@ -524,7 +555,7 @@ class Manejador(BaseHTTPRequestHandler):
             propias = [(f["jugador"], f["puntos"], f["fecha"]) for f in filas]
             for d in jsonl_leer(uid):                      # y las de la app de Android (mismo fichero de copia); las de la web ya están, no se cuentan dos veces
                 f = d.get("time", 0) / 1000
-                if str(d.get("path", "")).startswith(c + "/") and not d.get("short") and not any(j == d["player"] and p == int(d["score"]) and abs(t - f) < 5 for j, p, t in propias):
+                if id_cancion(uid, d.get("path", "")) == c and not d.get("short") and not any(j == d["player"] and p == int(d["score"]) and abs(t - f) < 5 for j, p, t in propias):
                     filas.append({"fecha": f, "jugador": d["player"], "puntos": int(d["score"]), "dificultad": "", "voces": "android"})
             filas.sort(key=lambda f: (-f["puntos"], -f["fecha"]))
             return self._json({"mejores": filas[:10], "veces": len(filas)})
@@ -696,12 +727,17 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json({"ok": True, "compartido": compartido})
         if ruta == "/api/cancion/borrar":
             c = carpeta_segura(uid, d.get("c", ""))
-            if not c or not fichero_txt(c):
+            txt = txt_de(uid, d.get("c", ""))
+            if not c or not txt:
                 return self._json({"error": "canción no encontrada"}, 404)
             papelera = os.path.join(raiz(uid), ".papelera")
             os.makedirs(papelera, exist_ok=True)
             destino = os.path.join(papelera, os.path.basename(c) + "__" + time.strftime("%Y%m%d-%H%M%S"))
-            shutil.move(c, destino)      # nunca se borra de verdad: se mueve a la papelera de la biblioteca
+            if len(txts_de(c)) > 1:                          # varias versiones en la carpeta: solo se quita esta; el vídeo y el audio son de todas
+                os.makedirs(destino)
+                shutil.move(txt, destino)
+            else:
+                shutil.move(c, destino)      # nunca se borra de verdad: se mueve a la papelera de la biblioteca
             _cache_lista.clear()
             return self._json({"ok": True, "papelera": os.path.basename(destino)})
         if ruta == "/api/favorita":
@@ -743,7 +779,7 @@ class Manejador(BaseHTTPRequestHandler):
             ini, fin = float(d["ini"]), float(d["fin"])
             if fin - ini < 2 or fin - ini > 180:
                 raise ValueError("El tramo debe durar entre 2 segundos y 3 minutos.")
-            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", ""), "calidad": d.get("calidad", "normal")}
+            datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", ""), "calidad": d.get("calidad", "normal")}
             return self._json({"id": trabajos.encolar(uid, "tramo", "Reconocer %s (%s–%s)" % (d["c"][:40], int(ini), int(fin)), datos)})
         if ruta == "/api/trabajos/recortar":
             c = carpeta_segura(uid, d["c"])
@@ -753,7 +789,7 @@ class Manejador(BaseHTTPRequestHandler):
             fin = float(d["fin"]) if d.get("fin") not in (None, "") else None
             if ini < 0 or (ini == 0 and fin is None) or (fin is not None and fin - ini < 5):
                 raise ValueError("Indica qué parte quitar (debe quedar al menos 5 segundos).")
-            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "rapido": bool(d.get("rapido", True))}
+            datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "ini": ini, "fin": fin, "rapido": bool(d.get("rapido", True))}
             que = ("el principio hasta %ds" % ini) if fin is None else (("el final desde %ds" % fin) if ini == 0 else "fuera de %d–%ds" % (ini, fin))
             return self._json({"id": trabajos.encolar(uid, "recorte", "Recortar %s (%s)" % (d["c"][:40], que), datos)})
         if ruta == "/api/trabajos/cancelar":

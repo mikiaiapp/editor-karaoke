@@ -268,7 +268,7 @@ def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
 
 def _tramo_remoto(t, aj):
     d = t["datos"]
-    pedido = {"cancion": d["cancion"], "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
+    pedido = {"cancion": d["cancion"].partition("::")[0], "txt": d.get("txt") or "", "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
               "calidad": d.get("calidad") or "normal"}
     res = _pedido_remoto(t, aj, pedido, 180)
     db.trabajo_set(t["id"], datos=dict(d, resultado=res))
@@ -278,7 +278,7 @@ def _tramo_remoto(t, aj):
 def _video_pc(t):
     """Prepara en el PC el vídeo de una canción («video») o de toda la biblioteca («videos») para que lo reproduzca el navegador."""
     d, aj = t["datos"], db.ajustes_get(t["usuario_id"])
-    pedido = {"tipo": "video", "carpetas": [d["cancion"]]} if d.get("cancion") else {"tipo": "videos"}
+    pedido = {"tipo": "video", "carpetas": [d["cancion"].partition("::")[0]]} if d.get("cancion") else {"tipo": "videos"}
     res = _pedido_remoto(t, aj, pedido, 12 * 3600)       # si el PC está apagado, el pedido espera a que se encienda
     db.trabajo_set(t["id"], datos=dict(d, resultado=res))
     return "%d vídeos preparados en el PC%s" % (res.get("convertidos", 0), (" (%d con error)" % len(res["fallidos"])) if res.get("fallidos") else "")
@@ -309,6 +309,8 @@ def _tramo(t):
     modelo = d.get("modelo") or ("small" if calidad == "rapida" else aj["modelo"])
     if modelo:
         cmd += ["--modelo", modelo]
+    if d.get("txt"):
+        cmd += ["--txt", d["txt"]]
     cmd += ["--calidad", calidad]
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
     if codigo != 0 or not os.path.exists(salida):
@@ -386,7 +388,7 @@ def _recorte(t):
     for f in os.listdir(carpeta):                        # restos de un recorte interrumpido
         if ".recortando." in f:
             os.remove(os.path.join(carpeta, f))
-    txt = os.path.join(carpeta, txts[0])
+    txt = os.path.join(carpeta, d.get("txt") or txts[0])
     modelo, cod = u.leer_fichero(txt)
     if modelo.get("relativo"):
         raise RuntimeError("Esta canción usa tiempos relativos (#RELATIVE): no se puede recortar aquí.")
@@ -403,11 +405,12 @@ def _recorte(t):
             ini_real, copia_video = kf, True
     elif rapido and video and ini == 0:
         copia_video = True                               # solo se corta el final: no hace falta recodificar
-    respaldo = os.path.join(DATOS, "copias", str(t["usuario_id"]), d["cancion"], "recorte-" + time.strftime("%Y%m%d-%H%M%S"))
+    respaldo = os.path.join(DATOS, "copias", str(t["usuario_id"]), d["cancion"].replace("::", "__"), "recorte-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(respaldo, exist_ok=True)
     for _, f in medios:
         shutil.copy2(os.path.join(carpeta, f), respaldo)
-    shutil.copy2(txt, respaldo)
+    for f in txts:
+        shutil.copy2(os.path.join(carpeta, f), respaldo)
     nuevos = []
     try:
         for i, (clave, f) in enumerate(medios):
@@ -456,6 +459,21 @@ def _recorte(t):
     antes = os.stat(txt)
     u.escribir_fichero(txt, modelo, cod)
     os.utime(txt, (antes.st_atime, antes.st_mtime))
+    for f in txts:                                       # las demás versiones de la carpeta comparten audio y vídeo: se recortan igual
+        otro = os.path.join(carpeta, f)
+        if otro == txt:
+            continue
+        try:
+            m2, c2 = u.leer_fichero(otro)
+            if m2.get("relativo"):
+                continue
+            m2, _ = u.recortar_modelo(m2, ini_real, fin)
+            if m2["lineas"]:
+                a2 = os.stat(otro)
+                u.escribir_fichero(otro, m2, c2)
+                os.utime(otro, (a2.st_atime, a2.st_mtime))
+        except Exception as e:
+            _log(t["id"], "No se pudo recortar la versión %s: %s" % (f, e))
     db.trabajo_set(t["id"], datos=dict(d, resultado={"quitadas": quitadas, "quedan": len(modelo["lineas"]), "copia": respaldo, "inicio_real": ini_real, "rapido": copia_video}))
     extra = " (corte rápido: empieza %.1f s antes de lo pedido)" % (ini - ini_real) if copia_video and ini_real < ini - 0.05 else ""
     return "Recortada: se quitaron %d frases y quedan %d%s. Copia de los originales en la carpeta de copias." % (quitadas, len(modelo["lineas"]), extra)

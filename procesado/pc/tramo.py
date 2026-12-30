@@ -67,11 +67,12 @@ def main():
     p.add_argument("--idioma", default="es")
     p.add_argument("--modelo", default=None)
     p.add_argument("--cpu", action="store_true")
+    p.add_argument("--txt", default=None)
     p.add_argument("--calidad", default="normal", choices=sorted(CALIDADES))
     a = p.parse_args()
     if a.fin - a.ini < 2:
         raise SystemExit("El tramo es demasiado corto (mínimo 2 segundos).")
-    txt = sorted(f for f in a.cancion.glob("*.txt"))[0]
+    txt = (a.cancion / a.txt) if a.txt else sorted(f for f in a.cancion.glob("*.txt"))[0]
     modelo, _ = U.leer_fichero(str(txt))
     cab = dict(modelo["cabeceras"])
     audio = a.cancion / cab["MP3"]

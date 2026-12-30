@@ -198,6 +198,16 @@ try:
     assert d("/api/youtube/credenciales", {"json": json.dumps({"installed": {"client_id": "i", "client_secret": "s", "auth_uri": "https://a", "token_uri": "https://t", "redirect_uris": ["http://localhost"]}})})["credenciales"] is True
     assert "client_id=i" in d("/api/youtube/enlace", {})["enlace"]
     assert d("/api/youtube/quitar", {})["credenciales"] is False
+    # una carpeta con dos versiones (.txt) = dos canciones; borrar una no toca la otra
+    c3 = os.path.join(canc, "Dos versiones")
+    os.makedirs(c3)
+    base3 = open(os.path.join(c1, [f for f in os.listdir(c1) if f.endswith(".txt")][0]), "rb").read()
+    open(os.path.join(c3, "Dos versiones.txt"), "wb").write(base3)
+    open(os.path.join(c3, "Dos versiones [MULTI].txt"), "wb").write(base3)
+    ids = [x["nombre"] for x in d("/api/canciones") if x["nombre"].startswith("Dos versiones")]
+    assert ids == ["Dos versiones", "Dos versiones::Dos versiones [MULTI]"], ids
+    assert d("/api/cancion?c=" + urllib.parse.quote(ids[1]))["fichero"] == "Dos versiones [MULTI].txt"
+    assert d("/api/cancion/borrar", {"c": ids[1]})["ok"] and os.path.isfile(os.path.join(c3, "Dos versiones.txt")) and not os.path.exists(os.path.join(c3, "Dos versiones [MULTI].txt"))
     n0 = len(d("/api/canciones"))
     d("/api/cancion/borrar", {"c": "../x"}, 404)
     nom = d("/api/canciones")[0]["nombre"]
