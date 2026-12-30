@@ -30,9 +30,10 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos", "fiesta"]) $("vista-" + v).hidden = v !== nombre;
+  $("f-fiesta").hidden = S.modo !== "karaoke";
   const activa = nombre === "editor" ? "canciones" : nombre;
-  const sec = nombre === "descargas" ? "descargas" : nombre === "fiesta" ? "fiesta" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
-  const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], fiesta: ["🎉", "Fiesta"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Menú"];
+  const sec = nombre === "descargas" ? "descargas" : nombre === "fiesta" ? "karaoke" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
+  const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], fiesta: ["🎉", "Fiesta"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Inicio"];
   $("desc-ico").textContent = ET[0]; $("desc-txt").textContent = ET[1]; $("desc-menu").classList.toggle("activa", !!sec);
   document.querySelectorAll("#desc-panel button").forEach((b) => b.classList.toggle("activo", b.dataset.ir === sec));
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
@@ -198,6 +199,7 @@ $("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); S.artista =
 $("f-orden").onclick = () => { S.orden = S.orden === "artista" ? "titulo" : "artista"; S.artista = null; pintarLista(); };
 $("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = null; pintarLista(); };
 $("f-novedades").onclick = async () => { const i = await menuOpciones("🆕 Novedades", NOVEDADES.map((n) => n[0]), NOVEDADES.findIndex((n) => n[1] === S.dias)); if (i !== null) { S.dias = NOVEDADES[i][1]; S.artista = null; pintarLista(); } };
+$("f-fiesta").onclick = () => vista("fiesta");
 $("f-listas").onclick = async () => { const i = await menuOpciones("📋 Listas (marca favoritas con la ★ de cada canción)", LISTAS, S.listaSel); if (i !== null) { S.listaSel = i; S.artista = null; pintarLista(); } };
 $("m-volver").onclick = () => { S.artista = null; pintarLista(); };
 const alElegir = (nombre) => (S.modo === "karaoke" ? Karaoke.preparar(nombre) : abrir(nombre));
@@ -212,7 +214,7 @@ function ponerModo(m) {
 }
 $("logo-inicio").onclick = () => vista("inicio");
 $("desc-menu").onclick = (e) => { e.stopPropagation(); const p = $("desc-panel"); p.hidden = !p.hidden; $("desc-menu").setAttribute("aria-expanded", String(!p.hidden)); };
-document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; if (b.dataset.ir === "fiesta") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("fiesta"); } else if (b.dataset.ir === "descargas") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("descargas"); } else ponerModo(b.dataset.ir); }; });
+document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; if (b.dataset.ir === "inicio") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("inicio"); } else if (b.dataset.ir === "fiesta") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("fiesta"); } else if (b.dataset.ir === "descargas") { if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; if (S.vista === "editor") marcarSucio(false); vista("descargas"); } else ponerModo(b.dataset.ir); }; });
 document.addEventListener("click", () => { $("desc-panel").hidden = true; });
 
 // ---------- Vídeo: el navegador solo reproduce H.264/VP8/VP9/AV1; el resto se convierte en el servidor una vez ----------
