@@ -1,0 +1,39 @@
+KARAOKE MIKI - EXTRAER CANCIONES EN EL PC
+
+1. Copia los videoclips en la carpeta Nuevas, con el nombre «Artista - Título.mp4».
+2. Entra en Nuevas\herramientas y haz doble clic en Extraer.bat.
+   (Si Windows avisa de que es un archivo de red: «Más información» > «Ejecutar de todas formas».)
+3. Cada canción aparece en la carpeta principal de Karaoke y el vídeo pasa a Nuevas\procesadas.
+
+La primera vez instala las herramientas en %LOCALAPPDATA%\KaraokeMiki y descarga los modelos
+(unos 8 GB en total). Para comparar tiempos, mira tiempos.csv: no incluye la instalación ni las
+descargas.
+
+AUTOMÁTICO
+Doble clic en Instalar_automatico.bat (una sola vez, después de haber usado Extraer.bat). Desde
+entonces, con el PC encendido y la sesión iniciada, cada vídeo que entre en Nuevas se procesa solo,
+sin ventanas. Copia la .letra.txt ANTES que el vídeo. Registro: %LOCALAPPDATA%\KaraokeMiki\vigilante.log
+Si un vídeo falla, se queda en Nuevas y no se reintenta hasta reiniciar el PC o reinstalar.
+Para quitarlo: Quitar_automatico.bat. Tras una mejora de la herramienta, vuelve a ejecutar el instalador.
+
+LETRA EXACTA (recomendado)
+Junto al vídeo, un fichero con su mismo nombre terminado en .letra.txt, una frase por línea.
+En un dúo, marca quién canta; la marca vale hasta la siguiente:
+
+    [Rocío Jurado]
+    primera frase
+    segunda frase
+    [Raphael]
+    tercera frase
+    [ambos]
+    cuarta frase
+
+Con la letra escrita, el texto es exacto y solo se calculan los tiempos y las notas.
+
+DÚOS
+Se detectan si en el artista hay « y », « & », « con » o « feat ». Para forzarlo, añade (duo) o (solo)
+al nombre del vídeo. Sin marcas en la letra, las voces se separan por timbre y altura: repásalo.
+
+OTROS
+- Idioma: castellano. Para otro, añade [en], [fr], [it]... al nombre del vídeo.
+- informes\  tiene, por canción, la letra obtenida con el minuto y la voz de cada frase.

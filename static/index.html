@@ -180,12 +180,14 @@
       <label class="check"><input type="checkbox" id="a-procesar"><span class="sw"></span> Convertir en canciones UltraStar, en este equipo, los vídeos que descargue</label>
       <div class="fila"><label>🌍 Idioma <select id="a-idioma"><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="pt">Portugués</option><option value="ca">Catalán</option><option value="de">Alemán</option><option value="auto">Detectar</option></select></label>
         <label>🧠 Modelo <select id="a-modelo"><option value="">Automático</option><option value="small">Pequeño (rápido)</option><option value="medium">Medio</option><option value="large-v3">Grande (necesita GPU)</option></select></label></div>
+      <label class="check" title="Para «Reconocer de nuevo un tramo»: el trabajo se deja en la carpeta de descargas y lo recoge el vigilante de un PC con tarjeta gráfica (el mismo que convierte los vídeos). Si el PC no responde, se hace en este servidor."><input type="checkbox" id="a-remoto"><span class="sw"></span> 🖥️ Reconocer los tramos en el PC (más rápido, con su tarjeta gráfica)</label>
       <div class="fila"><strong>🧰 Herramientas:</strong> <span id="h-estado" class="chip"></span> <button id="h-instalar" hidden>⬇️ Instalar herramientas</button></div>
       <details class="info"><summary>ℹ️ Qué es esto</summary>
         <ul>
           <li>🎤 Separa la voz del acompañamiento, reconoce la letra con Whisper, saca el tono de cada sílaba y crea la carpeta de la canción.</li>
           <li>🔍 También es lo que usa «Reconocer de nuevo un tramo» en el editor.</li>
           <li>📦 La app instala sola las herramientas (6–8 GB y 20–60 min) la primera vez; el progreso sale en Descargas.</li>
+          <li>🖥️ <b>Reconocer en el PC:</b> si tienes un PC con tarjeta gráfica que vigila tu carpeta de descargas con el programa auxiliar (<code>procesado/pc</code>), los reconocimientos de tramos se hacen allí en segundos o pocos minutos en vez de decenas de minutos en el servidor. El trabajo viaja por la propia carpeta de descargas; no hay que abrir puertos.</li>
           <li>🐢 Sin tarjeta gráfica NVIDIA es lento: una canción puede tardar horas y un tramo, minutos.</li>
         </ul>
       </details>

@@ -198,9 +198,70 @@ def _procesar(t):
     return "%d canción(es) creada(s): %s" % (len(carpetas), ", ".join(carpetas))
 
 
+def _tramo_remoto(t, aj):
+    """Deja el pedido en <descargas>/herramientas/trabajos para que lo recoja el vigilante del PC (con su tarjeta gráfica) y espera el resultado.
+    Protocolo: <id>.pedido.json → el PC escribe <id>.recibido, <id>.progreso («porcentaje|fase|texto») y <id>.resultado.json o <id>.error."""
+    d = t["datos"]
+    carpeta = os.path.join(aj["descargas"], "herramientas", "trabajos")
+    os.makedirs(carpeta, exist_ok=True)
+    ident = "%d-%d" % (int(time.time()), t["id"])
+    pedido = {"cancion": d["cancion"], "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
+              "calidad": d.get("calidad") or "normal"}
+    ruta = lambda ext: os.path.join(carpeta, ident + ext)
+    with open(ruta(".pedido.tmp"), "w", encoding="utf-8") as f:
+        json.dump(pedido, f)
+    os.replace(ruta(".pedido.tmp"), ruta(".pedido.json"))
+    _log(t["id"], "5|cortar|pedido enviado al PC; esperando a que lo recoja")
+    inicio, recibido, ultimo = time.time(), False, ""
+    try:
+        while True:
+            time.sleep(1.5)
+            if t["id"] in _cancelar:
+                open(ruta(".cancelar"), "w").close()
+                raise RuntimeError("Cancelado")
+            if os.path.exists(ruta(".error")):
+                raise RuntimeError("el PC ha fallado: " + open(ruta(".error"), encoding="utf-8").read())
+            if os.path.exists(ruta(".resultado.json")):
+                res = json.load(open(ruta(".resultado.json"), encoding="utf-8"))
+                db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+                return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
+            if not recibido and os.path.exists(ruta(".recibido")):
+                recibido = True
+            if not recibido and time.time() - inicio > 180:
+                raise RuntimeError("El PC no ha recogido el trabajo en 3 minutos (¿está apagado o el vigilante parado?). Desactiva «Reconocer en el PC» en Ajustes o enciéndelo.")
+            if time.time() - inicio > 4 * 3600:
+                raise RuntimeError("El PC tarda demasiado (más de 4 horas).")
+            try:
+                p = open(ruta(".progreso"), encoding="utf-8").read().strip()
+            except OSError:
+                p = ""
+            if p and p != ultimo:
+                ultimo = p
+                m = re.match(r"^(\d+\|\w+\|)(.*)$", p)
+                _log(t["id"], m[1] + "🖥️ en el PC: " + m[2] if m else "🖥️ en el PC: " + p)
+    finally:
+        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar"):
+            try:
+                os.remove(ruta(ext))
+            except OSError:
+                pass
+
+
+def _pc_activo(aj):
+    try:
+        return time.time() - os.path.getmtime(os.path.join(aj["descargas"], "herramientas", "trabajos", "_pc_activo")) < 90
+    except OSError:
+        return False
+
+
 def _tramo(t):
     uid, d = t["usuario_id"], t["datos"]
     aj = db.ajustes_get(uid)
+    if aj["remoto"] and aj["descargas"]:
+        if _pc_activo(aj):
+            return _tramo_remoto(t, aj)
+        _log(t["id"], "5|cortar|El PC no responde (¿apagado?): se hace en este servidor, más lento")
+        time.sleep(3)
     if not herramientas.estado()["listo"]:
         raise RuntimeError("Las herramientas de procesado no están instaladas (Ajustes → Herramientas de procesado).")
     salida = os.path.join(DATOS, "procesado", "tramo_%d.json" % t["id"])

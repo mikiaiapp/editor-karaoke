@@ -63,6 +63,7 @@ AJUSTES_DEFECTO = {
     "procesar": False,               # convertir en este equipo los vídeos bajados en canciones UltraStar
     "idioma": "es",                  # idioma de las letras (es, en, fr… o auto)
     "modelo": "",                    # modelo de Whisper (vacío: elegido según haya GPU o no)
+    "remoto": False,                 # reconocer tramos en otro equipo con más potencia (el PC con tarjeta gráfica que vigila la carpeta de descargas)
     "quitar_de_lista": True,         # quitar de la lista de YouTube lo ya descargado (necesita la autorización de YouTube)
 }
 

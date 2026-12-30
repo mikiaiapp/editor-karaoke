@@ -516,9 +516,10 @@ function pintarProgreso(cont, progreso, inicio, fases, cpu, estimado) {
 // Estimación orientativa (medida en el NAS de pruebas, con carga): segundos de espera por cada segundo de audio
 function estimarTramo(segundos, calidad, modelo) {
   const pequeno = calidad === "rapida" && !modelo, grande = modelo === "large-v3";
-  const [a, b] = grande ? [20, 50] : pequeno ? [1.5, 4] : [4, 13];
+  const remoto = S.ajustes && S.ajustes.remoto;
+  const [a, b] = remoto ? [0.3, 1.5] : grande ? [20, 50] : pequeno ? [1.5, 4] : [4, 13];
   const m = (x) => Math.max(1, Math.round(x * segundos / 60));
-  return "Estimado en este servidor sin tarjeta gráfica: " + m(a) + "–" + m(b) + " min (más la carga del modelo)";
+  return (remoto ? "Estimado en el PC con tarjeta gráfica: " : "Estimado en este servidor sin tarjeta gráfica: ") + m(a) + "–" + m(b) + " min (más la carga del modelo)";
 }
 
 // ---------- Reconocer de nuevo un tramo ----------
@@ -863,7 +864,7 @@ async function cargarAjustes() {
   const d = await api("/api/ajustes");
   const a = S.ajustes = d.ajustes;
   $("a-descargas").value = a.descargas; $("a-canciones").value = a.canciones; $("a-biblioteca").textContent = d.biblioteca;
-  $("a-procesar").checked = a.procesar; $("a-idioma").value = a.idioma; $("a-modelo").value = a.modelo; $("a-quitar").checked = a.quitar_de_lista;
+  $("a-procesar").checked = a.procesar; $("a-remoto").checked = a.remoto; $("a-idioma").value = a.idioma; $("a-modelo").value = a.modelo; $("a-quitar").checked = a.quitar_de_lista;
   const h = d.herramientas;
   $("h-estado").textContent = h.listo ? "✅ instaladas" + (h.externo ? " (entorno externo)" : "") : "⬜ sin instalar";
   $("h-instalar").hidden = h.listo;
@@ -880,7 +881,7 @@ $("a-canciones-b").onclick = async () => { const r = await elegirCarpeta($("a-ca
 $("a-descargas-b").onclick = async () => { const r = await elegirCarpeta($("a-descargas").value, "⬇️ Carpeta de descargas"); if (r) $("a-descargas").value = r; };
 $("a-guardar").onclick = async () => {
   try {
-    await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked,
+    await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked, remoto: $("a-remoto").checked,
       idioma: $("a-idioma").value, modelo: $("a-modelo").value, quitar_de_lista: $("a-quitar").checked});
     $("a-msg").textContent = "✅ Guardado";
     S.ajustes = (await api("/api/ajustes")).ajustes;

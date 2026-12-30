@@ -393,7 +393,7 @@ class Manejador(BaseHTTPRequestHandler):
             for k in ("descargas", "canciones"):
                 if k in d and str(d[k]).strip():
                     nuevo[k] = validar_carpeta(str(d[k]).strip())
-            for k in ("procesar", "quitar_de_lista"):
+            for k in ("procesar", "quitar_de_lista", "remoto"):
                 if k in d:
                     nuevo[k] = bool(d[k])
             for k in ("idioma", "modelo"):

@@ -1,0 +1,9 @@
+demucs==4.0.1
+faster-whisper==1.2.1
+speechbrain==1.0.3
+huggingface_hub<1.0
+numpy<2
+pyphen
+requests
+soundfile
+imageio-ffmpeg
