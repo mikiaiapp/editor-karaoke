@@ -179,6 +179,7 @@ def _tramo(t):
     modelo = d.get("modelo") or aj["modelo"]
     if modelo:
         cmd += ["--modelo", modelo]
+    cmd += ["--calidad", d.get("calidad") if d.get("calidad") in ("rapida", "normal", "fondo") else "normal"]
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
     if codigo != 0 or not os.path.exists(salida):
         raise RuntimeError("; ".join(l for l in lineas[-3:] if l.strip())[:300] or "falló el reconocimiento")

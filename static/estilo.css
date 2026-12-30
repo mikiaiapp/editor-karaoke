@@ -307,3 +307,20 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
 .pk-disp small{color:var(--suave)}
 #pk-oferta{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px}
 #pk-oferta[hidden]{display:none}
+
+/* progreso visual de los trabajos largos */
+.prog{margin:10px 0;padding:12px 14px;background:rgba(0,0,0,.28);border:2px solid var(--borde);border-radius:14px}
+.prog-pasos{display:flex;gap:4px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.prog-paso{flex:1;text-align:center;font-size:12px;color:var(--suave);opacity:.55;position:relative}
+.prog-paso b{display:block;font-size:22px;font-weight:400;filter:grayscale(1)}
+.prog-paso.hecha{opacity:1;color:var(--ok)}.prog-paso.hecha b{filter:none}
+.prog-paso.ahora{opacity:1;color:var(--ama);font-weight:700}.prog-paso.ahora b{filter:none;animation:late 1s ease-in-out infinite}
+@keyframes late{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+.prog-barra{height:16px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;position:relative}
+.prog-barra i{display:block;height:100%;border-radius:9px;transition:width .6s ease;background:repeating-linear-gradient(45deg,var(--mag) 0 12px,#ff6f9c 12px 24px);background-size:34px 34px;animation:rayas 0.9s linear infinite}
+.prog-barra.indeterminada i{width:35%!important;animation:rayas .9s linear infinite,va 1.4s ease-in-out infinite alternate}
+@keyframes rayas{from{background-position:0 0}to{background-position:34px 0}}
+@keyframes va{from{margin-left:0}to{margin-left:65%}}
+.prog-texto{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13.5px;color:#eadcf3}
+.prog-texto span:last-child{color:var(--ama);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:520px){.prog-paso{font-size:10.5px}.prog-paso b{font-size:18px}}

@@ -15,12 +15,15 @@ import numpy as np                      # noqa: E402
 import extraer as E                     # noqa: E402
 import ultrastar as U                   # noqa: E402
 
-RELLENO = 3.0        # segundos de más a cada lado del tramo (la voz se separa mejor con contexto)
+RELLENO = 2.0        # segundos de más a cada lado del tramo (contexto para Whisper)
+# calidad → (haz de búsqueda, candidatos, temperaturas de reintento): «rapida» es unas 2-3 veces más rápida que «fondo»
+CALIDADES = {"rapida": (3, 1, (0.0, 0.4)), "normal": (5, 3, (0.0, 0.3, 0.6)), "fondo": (10, 5, (0.0, 0.2, 0.4, 0.6))}
 VENTANA = 8.0        # ventanas con voz sin letra que se revisan por separado
 
 
-def progreso(texto):
-    print("##PROGRESO " + texto, flush=True)
+def progreso(pct, fase, texto):
+    """Línea de progreso para la app: «porcentaje|fase|texto» (la interfaz dibuja la barra y los pasos con ella)."""
+    print("##PROGRESO %d|%s|%s" % (pct, fase, texto), flush=True)
 
 
 def pista(modelo, ini, fin):
@@ -36,14 +39,16 @@ def pista(modelo, ini, fin):
     return " ".join(previas[-3:] + siguientes[:2])[:400]
 
 
-def escuchar(tools, voz16, muestras, idioma, prompt, **extra):
-    seg, info = tools.whisper.transcribe(str(voz16), language=idioma, word_timestamps=True, beam_size=10, best_of=5,
-                                          temperature=(0.0, 0.2, 0.4, 0.6), condition_on_previous_text=False, vad_filter=False,
+def escuchar(tools, voz16, muestras, idioma, prompt, calidad, avance=None, **extra):
+    haz, candidatos, temperaturas = CALIDADES[calidad]
+    seg, info = tools.whisper.transcribe(str(voz16), language=idioma, word_timestamps=True, beam_size=haz, best_of=candidatos,
+                                          temperature=temperaturas, condition_on_previous_text=False, vad_filter=False,
                                           no_speech_threshold=0.2, log_prob_threshold=-2.0, compression_ratio_threshold=3.0,
                                           initial_prompt=prompt or None, **extra)
     palabras = []
     for s in seg:
-        progreso("letra: %.0f s" % s.end)
+        if avance:
+            avance(s.end)
         if E.INVENTED.search(s.text):
             continue
         for i, w in enumerate(s.words or []):
@@ -62,6 +67,7 @@ def main():
     p.add_argument("--idioma", default="es")
     p.add_argument("--modelo", default=None)
     p.add_argument("--cpu", action="store_true")
+    p.add_argument("--calidad", default="normal", choices=sorted(CALIDADES))
     a = p.parse_args()
     if a.fin - a.ini < 2:
         raise SystemExit("El tramo es demasiado corto (mínimo 2 segundos).")
@@ -76,12 +82,12 @@ def main():
     largo = a.fin + RELLENO - ini0
     with tempfile.TemporaryDirectory(dir=str(a.local)) as tmp:
         tmp = Path(tmp)
-        progreso("cortando el tramo")
+        progreso(3, "cortar", "cortando el tramo")
         tools.ff("-ss", "%.2f" % ini0, "-t", "%.2f" % largo, "-i", audio, "-vn", "-ac", "2", "-ar", "44100", tmp / "tramo.wav")
         instr = a.cancion / cab["INSTRUMENTAL"] if cab.get("INSTRUMENTAL") and (a.cancion / cab["INSTRUMENTAL"]).exists() else None
         if instr:
             # la canción y su instrumental salen con la misma ganancia: restándolas queda la voz, sin la espera de separarla
-            progreso("sacando la voz (canción menos instrumental)")
+            progreso(8, "voz", "sacando la voz (canción menos instrumental)")
             tools.ff("-ss", "%.2f" % ini0, "-t", "%.2f" % largo, "-i", instr, "-vn", "-ac", "2", "-ar", "44100", tmp / "instr.wav")
             import soundfile as sf
             mezcla, r1 = sf.read(tmp / "tramo.wav", dtype="float32", always_2d=True)
@@ -89,12 +95,12 @@ def main():
             n = min(len(mezcla), len(resto))
             sf.write(tmp / "voz.wav", (mezcla[:n] - resto[:n]).clip(-1, 1), r1)
         else:
-            progreso("separando la voz (puede tardar bastante sin GPU)")
+            progreso(8, "voz", "separando la voz (puede tardar bastante sin GPU)")
             tools.separate(tmp / "tramo.wav", tmp / "voz.wav", tmp / "resto.wav")
         tools.ff("-i", tmp / "voz.wav", "-ac", "1", "-ar", E.RATE, tmp / "voz16.wav")
         import soundfile
         muestras = soundfile.read(tmp / "voz16.wav", dtype="float32")[0]
-        progreso("cargando Whisper %s" % tools.model_name)
+        progreso(15, "modelo", "cargando Whisper %s" % tools.model_name)
         from faster_whisper import WhisperModel
         import ctranslate2
         tipos = ctranslate2.get_supported_compute_types(tools.device)
@@ -102,17 +108,18 @@ def main():
         tools.whisper = WhisperModel(tools.model_name, device=tools.device, download_root=str(tools.models / "whisper"), compute_type=tipo)
         idioma = None if a.idioma == "auto" else a.idioma
         prompt = pista(modelo, a.ini, a.fin)
-        progreso("transcribiendo a fondo")
-        palabras, info = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt)
+        total = max(1.0, len(muestras) / E.RATE)
+        progreso(25, "transcribir", "transcribiendo la letra")
+        palabras, info = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt, a.calidad,
+                                  lambda fin: progreso(25 + int(55 * min(1.0, fin / total)), "transcribir", "transcribiendo la letra (%d de %d s)" % (fin, total)))
         idioma = idioma or info.language
         # ventanas con voz donde no ha salido nada: se vuelven a escuchar solas
-        total = len(muestras) / E.RATE
         t = 0.0
         while t < total:
             b = min(total, t + VENTANA)
             if b - t > 2 and E.loudness(muestras, t, b) > -42 and not any(w[0] < b and w[1] > t for w in palabras):
-                progreso("revisando %.0f–%.0f s" % (t, b))
-                otra, _ = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt, clip_timestamps=[t, b])
+                progreso(80 + int(12 * t / total), "revisar", "revisando un hueco con voz (%.0f–%.0f s)" % (t, b))
+                otra, _ = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt, a.calidad, clip_timestamps=[t, b])
                 palabras += [w for w in otra if w[0] >= t - 0.1 and w[1] <= b + 0.1 and not any(x[0] < w[1] and x[1] > w[0] for x in palabras)]
             t = b
         palabras.sort()
@@ -128,9 +135,9 @@ def main():
                     and not any(x < ini0 + w[1] and ini0 + w[0] < y for x, y in fuera)]
         if not palabras:
             a.salida.write_text(json.dumps({"lineas": [], "palabras": 0, "ini": a.ini, "fin": a.fin}), encoding="utf-8")
-            progreso("sin letra en ese tramo")
+            progreso(100, "hecho", "sin letra en ese tramo")
             return 0
-        progreso("sacando el tono")
+        progreso(95, "tono", "sacando el tono de cada sílaba")
         frases = E.split_phrases(palabras, 0.7)
         for f in frases:
             f["who"] = None
@@ -143,7 +150,7 @@ def main():
         lineas.setdefault(n["line"], []).append({"t": ":", "ini": ini, "dur": dur, "tono": int(n["tone"]), "txt": n["text"]})
     res = [{"voz": 1, "notas": ns, "corte": None} for _, ns in sorted(lineas.items())]
     a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma}, ensure_ascii=False), encoding="utf-8")
-    progreso("hecho: %d frases" % len(res))
+    progreso(100, "hecho", "hecho: %d frases" % len(res))
     return 0
 
 

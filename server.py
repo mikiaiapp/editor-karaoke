@@ -441,7 +441,7 @@ class Manejador(BaseHTTPRequestHandler):
             ini, fin = float(d["ini"]), float(d["fin"])
             if fin - ini < 2 or fin - ini > 180:
                 raise ValueError("El tramo debe durar entre 2 segundos y 3 minutos.")
-            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", "")}
+            datos = {"cancion": d["c"], "cancion_ruta": c, "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", ""), "calidad": d.get("calidad", "normal")}
             return self._json({"id": trabajos.encolar(uid, "tramo", "Reconocer %s (%s–%s)" % (d["c"][:40], int(ini), int(fin)), datos)})
         if ruta == "/api/trabajos/recortar":
             c = carpeta_segura(uid, d["c"])
