@@ -268,10 +268,9 @@ class MainActivity : Activity() {
     private fun queueEdit(song: SongEntry) {
         thread {
             val result = runCatching {
-                Nas.ensureDir(this, "_cola_edicion")
                 val note = org.json.JSONObject().put("time", System.currentTimeMillis()).put("player", History.recentPlayers(this).firstOrNull() ?: "Android TV")
                     .put("path", song.path).put("title", song.title).put("artist", song.artist)
-                Nas.write(this, "_cola_edicion/${System.currentTimeMillis()}-${(1000..9999).random()}.json", note.toString().toByteArray(Charsets.UTF_8))
+                Nas.write(this, "_cola_edicion_${System.currentTimeMillis()}-${(1000..9999).random()}.json", note.toString().toByteArray(Charsets.UTF_8))
             }
             runOnUiThread {
                 Toast.makeText(
