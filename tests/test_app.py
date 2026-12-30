@@ -117,7 +117,13 @@ try:
     assert os.path.isdir(desc)
     lista = d("/api/canciones")
     assert [x["nombre"] for x in lista] == ["Artista - Tema"], lista
-    assert lista[0]["anadida"] == lista[0]["mtime"] and lista[0]["fav"] is False and lista[0]["titulo"] == "Tema" and lista[0]["artista"] == "Artista"   # primer escaneo: la fecha del .txt
+    assert lista[0]["anadida"] == 0 and lista[0]["fav"] is False and lista[0]["titulo"] == "Tema" and lista[0]["artista"] == "Artista"   # primer escaneo: sin novedades, como en la app de karaoke
+    c2 = os.path.join(canc, "Otra - Nueva")                                              # una canción que aparece después del primer escaneo es novedad
+    os.makedirs(c2)
+    open(os.path.join(c2, "Otra - Nueva.txt"), "w").write("#TITLE:Nueva\n#ARTIST:Otra\n#BPM:300\n#GAP:0\n: 0 3 5 ho\nE\n")
+    nuevas = {x["nombre"]: x["anadida"] for x in d("/api/canciones")}
+    assert nuevas["Artista - Tema"] == 0 and nuevas["Otra - Nueva"] > time.time() - 60, nuevas
+    shutil.rmtree(c2)
     d("/api/favorita", {"c": "Artista - Tema", "valor": True})
     assert d("/api/canciones")[0]["fav"] is True
     d("/api/favorita", {"c": "../x", "valor": True}, 400)

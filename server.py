@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,10 +75,17 @@ def listar(uid):
                                    "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
                                    "cover": cover if cover and os.path.isfile(os.path.join(c, cover)) else None}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
-    # «añadida» = fecha del .txt (la app de karaoke de Android usa el mismo criterio); guardar desde el editor la respeta
+    # «añadida»: igual que la app de karaoke: la primera vez que la biblioteca ve una canción; en la primera lectura de la biblioteca
+    # no hay novedades (todo estaba ya) y después cada canción nueva cuenta desde el momento en que aparece.
+    vistas = {x["nombre"]: x["visto"] for x in db.q("SELECT nombre, visto FROM vistas WHERE usuario_id=?", (uid,))}
+    primera = not vistas
     favs = {x["nombre"] for x in db.q("SELECT nombre FROM favoritas WHERE usuario_id=?", (uid,))}
+    ahora = time.time()
     for c in res:
-        c["anadida"] = c["mtime"]
+        if c["nombre"] not in vistas:
+            vistas[c["nombre"]] = 0 if primera else ahora
+            db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
+        c["anadida"] = vistas[c["nombre"]]
         c["fav"] = c["nombre"] in favs
     return res
 
@@ -420,11 +428,25 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json({"error": "no encontrado"}, 404)
 
 
+def vigilar_bibliotecas(cada=120):
+    """Cada pocos minutos mira la carpeta de canciones de cada usuario, para que «Novedades» cuente desde que llega la canción
+    y no desde que alguien abre la lista."""
+    while True:
+        time.sleep(cada)
+        try:
+            for fila in db.q("SELECT id FROM usuarios WHERE verificado=1"):
+                if db.ajustes_get(fila["id"])["canciones"]:
+                    listar(fila["id"])
+        except Exception as e:
+            sys.stderr.write("vigilante de la biblioteca: %s %s\n" % (type(e).__name__, e))
+
+
 def main():
     if not auth.JWT_SECRET:
         raise SystemExit("Falta la variable JWT_SECRET (cadena larga y aleatoria). La app no arranca sin ella.")
     db.iniciar(os.path.join(DATOS, "app.db"))
     trabajos.iniciar()
+    threading.Thread(target=vigilar_bibliotecas, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", PUERTO), Manejador)
     srv.daemon_threads = True
     print("UltraStar Editor Karaoke en el puerto %d" % PUERTO, flush=True)
