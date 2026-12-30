@@ -83,6 +83,7 @@
         <button id="f-orden">Orden: artista</button>
         <button id="f-artistas">👤 Artistas</button>
         <button id="f-novedades">Novedades</button>
+        <button id="f-tipo" title="Filtrar canciones simples o dúos">Simples y dúos</button>
         <button id="f-listas">📋 Listas</button>
         <button id="f-azar" title="Una canción al azar">🎲 Al azar</button>
         <button id="f-fiesta" title="Turnos y canciones al azar entre los que juegan">🎉 Fiesta</button>
@@ -301,6 +302,8 @@
       <p id="kp-video-msg" class="nota"></p>
       <p id="kp-record" class="nota"></p>
       <details class="info" id="kp-opciones"><summary>⚙️ Opciones (sonido, micrófono, retardo y dificultad)</summary>
+        <div class="kp-bloque" id="kp-parte-fila" hidden><b>👥 Voces del dúo</b>
+          <select id="kp-parte"><option value="0">Las dos voces</option><option value="1">Solo la voz 1</option><option value="2">Solo la voz 2</option></select></div>
         <div class="kp-bloque" id="kp-largo-fila" hidden><b>⏳ Duración</b>
           <div class="conmuta" id="kp-largo"><button data-v="completa" class="sel">Canción completa</button><button data-v="corta">Versión corta (~2 min)</button></div></div>
         <div class="kp-bloque"><b>🔤 Letra</b>

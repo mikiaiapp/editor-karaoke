@@ -57,7 +57,7 @@ $("volver").onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. 
 const LISTAS = ["Todas", "★ Favoritas", "Más cantadas", "Aún sin probar", "Navidad", "Infantiles", "Años 70", "Años 80", "Años 90", "Años 2000", "Años 2010"];
 const DECADAS = {"Años 70": "197", "Años 80": "198", "Años 90": "199", "Años 2000": "200", "Años 2010": "201"};
 const NOVEDADES = [["Todas las canciones", 0], ["Último día", 1], ["Última semana", 7], ["Último mes", 30]];
-Object.assign(S, {orden: "artista", verArtistas: false, dias: 0, lista: [], listaSel: 0, artista: null});
+Object.assign(S, {orden: "artista", verArtistas: false, tipo: 0, dias: 0, lista: [], listaSel: 0, artista: null});
 S.lista = [];
 async function cargarLista() {
   S.lista = await api("/api/canciones");
@@ -69,6 +69,9 @@ async function cargarLista() {
   if (!vacia && !S.lista.length) $("estado-lista").textContent = "No hay canciones en " + S.ajustes.canciones + ". Cada canción debe estar en su propia subcarpeta, con su fichero .txt.";
 }
 const sinTildes = (t) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+// Orden alfabético: sin mayúsculas, con las letras acentuadas (y la ñ) como letras normales y sin contar signos al principio («¿Qué…», «"Heroes"»)
+const claveOrden = (t) => sinTildes(t).trim().replace(/^[^a-z0-9]+/, "");
+const comparar = (a, b) => { const x = claveOrden(a), y = claveOrden(b); return x < y ? -1 : x > y ? 1 : 0; };
 const claveArtista = (c) => sinTildes((c.artista || "").trim());
 function inicial(txt) {
   const p = (txt || "").trim().split("").find((ch) => /[A-Za-z\u00C0-\u024F0-9]/.test(ch));
@@ -83,8 +86,9 @@ function filtradas() {
   const palabras = sinTildes(S.busqueda).split(" ").filter(Boolean);
   let ls = S.lista.filter((c) => { const t = sinTildes(c.artista + " " + c.titulo + " " + c.genero + " " + c.idioma + " " + c.anio); return palabras.every((w) => t.includes(w)); });
   if (S.letra) ls = ls.filter((c) => inicial(S.orden === "titulo" && !S.verArtistas ? c.titulo : c.artista) === S.letra);
-  ls.sort((a, b) => S.orden === "titulo" ? a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()) : (claveArtista(a).localeCompare(claveArtista(b)) || a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase())));
+  ls.sort((a, b) => S.orden === "titulo" ? comparar(a.titulo, b.titulo) : (comparar(a.artista, b.artista) || comparar(a.titulo, b.titulo)));
   if (S.dias > 0) { const desde = Date.now() / 1000 - S.dias * 86400; ls = ls.filter((c) => c.anadida > desde).sort((a, b) => b.anadida - a.anadida); }
+  if (S.tipo === 1) ls = ls.filter((c) => !c.duo); else if (S.tipo === 2) ls = ls.filter((c) => c.duo);
   const etiq = (c) => sinTildes(c.genero + " " + c.titulo + " " + c.nombre);
   const lista = LISTAS[S.listaSel];
   if (lista === "★ Favoritas") ls = ls.filter((c) => c.fav);
@@ -93,7 +97,7 @@ function filtradas() {
   else if (lista === "Navidad") ls = ls.filter((c) => NAVIDAD.test(etiq(c)));
   else if (lista === "Infantiles") ls = ls.filter((c) => INFANTIL.test(etiq(c)));
   else if (DECADAS[lista]) ls = ls.filter((c) => (c.anio || "").startsWith(DECADAS[lista]));
-  if (S.artista) ls = ls.filter((c) => claveArtista(c) === S.artista).sort((a, b) => a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()));
+  if (S.artista) ls = ls.filter((c) => claveArtista(c) === S.artista).sort((a, b) => comparar(a.titulo, b.titulo));
   return ls;
 }
 function menuTarjeta(x, y, titulo, items) {
@@ -200,6 +204,12 @@ function menuOpciones(titulo, opciones, actual) {
 $("buscar").oninput = () => { S.busqueda = $("buscar").value.trim(); S.artista = null; pintarLista(); };
 $("f-orden").onclick = () => { S.orden = S.orden === "artista" ? "titulo" : "artista"; S.artista = null; pintarLista(); };
 $("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = null; pintarLista(); };
+$("f-tipo").onclick = async () => {
+  const op = ["Todas (simples y dúos)", "🎤 Solo simples", "👥 Solo dúos"];
+  const i = await menuOpciones("Tipo de canción", op, S.tipo);
+  if (i === null || i === undefined) return;
+  S.tipo = i; $("f-tipo").textContent = i ? op[i] : "Simples y dúos"; $("f-tipo").classList.toggle("act", !!i); S.artista = null; pintarLista();
+};
 $("f-novedades").onclick = async () => { const i = await menuOpciones("🆕 Novedades", NOVEDADES.map((n) => n[0]), NOVEDADES.findIndex((n) => n[1] === S.dias)); if (i !== null) { S.dias = NOVEDADES[i][1]; S.artista = null; pintarLista(); } };
 $("f-fiesta").onclick = () => vista("fiesta");
 $("f-azar").onclick = () => $("azar").click();

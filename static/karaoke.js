@@ -227,6 +227,7 @@ registerProcessor('captura',Captura);`;
     $("kp-micro2").hidden = !duo;
     $("kp-voz1").textContent = duo ? "· voz de " + (cant[0] || "la voz 1") : "";
     $("kp-voz2").textContent = duo ? "· voz de " + (cant[1] || "la voz 2") : "";
+    delete $("kp-parte").dataset.modo;
     const nombres = await jugadoresConocidos();
     rellenarUsuarios($("kp-u1"), nombres, leer("ek_kar_u1", ""), false);
     rellenarUsuarios($("kp-u2"), nombres, leer("ek_kar_u2", ""), true, "— Nadie: canto yo las dos voces");
@@ -254,7 +255,22 @@ registerProcessor('captura',Captura);`;
   function activar(cont, valor) { document.querySelectorAll(cont + " button").forEach((b) => b.classList.toggle("sel", b.dataset.v === valor)); }
   const valorActivo = (cont) => { const b = document.querySelector(cont + " button.sel"); return b ? b.dataset.v : null; };
   const dosMicros = () => K.duo && $("kp-u2").value !== NADIE && $("kp-u2").value !== NUEVO;
+  // Qué voz canta cada micro en un dúo
+  function ponerPartes() {
+    const fila = $("kp-parte-fila"), sel = $("kp-parte"), cant = (K.modelo && K.modelo.cantantes) || [], dos = K.duo && dosMicros();
+    fila.hidden = !K.duo;
+    if (!K.duo) return;
+    const modo = dos ? "dos" : "uno";
+    if (sel.dataset.modo === modo) return;
+    sel.dataset.modo = modo;
+    const v1 = "voz 1" + (cant[0] ? " (" + cant[0] + ")" : ""), v2 = "voz 2" + (cant[1] ? " (" + cant[1] + ")" : "");
+    const ops = dos ? [["n", "Micro 1: " + v1 + " · Micro 2: " + v2], ["s", "Micro 1: " + v2 + " · Micro 2: " + v1], ["b", "Los dos cantan las dos voces"]]
+                    : [["0", "Las dos voces"], ["1", "Solo la " + v1], ["2", "Solo la " + v2]];
+    sel.replaceChildren(...ops.map(([v, t]) => el("option", {value: v, textContent: t})));
+    sel.value = ops[0][0];
+  }
   function actualizarCantar() {
+    ponerPartes();
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
     if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso (solo la primera vez)."; return; }
     const falta2 = dosMicros() && K.canales < 2;
@@ -291,7 +307,8 @@ registerProcessor('captura',Captura);`;
     K.desfase = parseFloat(leer("ek_kar_des_" + K.nombre, "0")) || 0;
     K.jug = [];
     for (let i = 0; i < n; i++) {
-      const voz = !duo ? 0 : (n === 2 ? i + 1 : 0);
+      const parte = $("kp-parte").value;                                  // un micro: «0» las dos voces, «1» o «2»; dos micros: «n» normal, «s» cambiadas, «b» los dos las dos voces
+      const voz = !duo ? 0 : (n === 2 ? (parte === "b" ? 0 : parte === "s" ? 2 - i : i + 1) : (+parte || 0));
       const lineas = lineasDe(K.modelo, voz).filter((l) => !K.corta || l.notas[0].inicio < K.corte);
       const notas = lineas.flatMap((l) => l.notas);
       K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: COLORES[i], lineas,
