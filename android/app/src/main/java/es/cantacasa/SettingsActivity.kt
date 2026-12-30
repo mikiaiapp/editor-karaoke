@@ -77,7 +77,7 @@ class SettingsActivity : KeyboardActivity() {
         }
         root.addView(previewBox)
         root.addView(CheckBox(this).apply {
-            text = "Descodificar el vídeo con el chip del aparato (puede tardar más en arrancar en algunas teles)"
+            text = "Descodificar siempre el vídeo con el chip del aparato (si no, solo los vídeos HD de más de 720 p; el chip puede tardar más en arrancar)"
             isChecked = prefs().getBoolean("video_hw", false)
             setOnCheckedChangeListener { _, checked -> prefs().edit().putBoolean("video_hw", checked).apply() }
         })

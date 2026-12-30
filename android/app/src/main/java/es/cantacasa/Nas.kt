@@ -115,6 +115,22 @@ object Nas {
         ).use { f -> f.outputStream.use { it.write(bytes) } }
     }
 
+    /** Mueve una canción a «.papelera» (nunca la borra): su carpeta entera o, si hay otras versiones, solo su .txt. */
+    fun moveToTrash(context: Context, folder: String, txt: String?, stamp: String) {
+        ensureDir(context, ".papelera")
+        val disk = share(context)
+        val target = ".papelera\\" + folder.substringAfterLast('/') + "__" + stamp
+        val all = EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ, SMB2ShareAccess.FILE_SHARE_WRITE, SMB2ShareAccess.FILE_SHARE_DELETE)
+        if (txt == null) {
+            disk.openDirectory(full(folder), EnumSet.of(AccessMask.DELETE), null, all, SMB2CreateDisposition.FILE_OPEN, null)
+                .use { it.rename(full(target)) }
+        } else {
+            disk.mkdir(full(target))
+            disk.openFile(full(join(folder, txt)), EnumSet.of(AccessMask.DELETE), null, all, SMB2CreateDisposition.FILE_OPEN, null)
+                .use { it.rename(full(target + "\\" + txt)) }
+        }
+    }
+
     /** Crea una carpeta de la biblioteca si no existe (para los ficheros propios de la app, p. ej. la cola de edición). */
     fun ensureDir(context: Context, path: String) {
         val disk = share(context)

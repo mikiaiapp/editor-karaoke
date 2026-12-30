@@ -60,8 +60,16 @@ object Library {
 
     fun sync(context: Context, progress: (Int, Int) -> Unit): SyncResult {
         val result = syncSongs(load(context), { Nas.list(context, it) }, { Nas.read(context, it) }, progress) { Nas.read(context, "_novedades.json") }
+        save(context, result.songs)
+        return result
+    }
+
+    /** Quita del índice local las canciones que ya no están (tras moverlas a la papelera). */
+    fun remove(context: Context, gone: (SongEntry) -> Boolean) = save(context, load(context).filterNot(gone))
+
+    private fun save(context: Context, songs: List<SongEntry>) {
         val a = JSONArray()
-        result.songs.forEach {
+        songs.forEach {
             a.put(
                 JSONObject().put("title", it.title).put("artist", it.artist).put("genre", it.genre)
                     .put("language", it.language).put("year", it.year).put("duet", it.duet)
@@ -69,7 +77,6 @@ object Library {
             )
         }
         cache(context).writeText(a.toString())
-        return result
     }
 }
 

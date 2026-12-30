@@ -37,8 +37,13 @@ class Video(
             if (event.type == MediaPlayer.Event.EncounteredError) onError()
         }
         val media = Media(vlc, Uri.fromFile(file))
-        // Por programa por defecto: arranca antes que con el chip del aparato, que en algunos tarda en iniciarse (se cambia en Ajustes)
-        media.setHWDecoderEnabled(context.prefs().getBoolean("video_hw", false) && !file.name.endsWith(".avi", ignoreCase = true), false)
+        // Por programa hasta 720 p (arranca antes que con el chip del aparato); en HD (p. ej. 1080 p de YouTube) solo el chip va fluido. Los AVI antiguos, siempre por programa
+        val height = runCatching {
+            media.parse()
+            (0 until media.trackCount).map { media.getTrack(it) }.filterIsInstance<org.videolan.libvlc.interfaces.IMedia.VideoTrack>().maxOfOrNull { it.height } ?: 0
+        }.getOrDefault(0)
+        val hardware = context.prefs().getBoolean("video_hw", false) || height > 720
+        media.setHWDecoderEnabled(hardware && !file.name.endsWith(".avi", ignoreCase = true), false)
         media.addOption(":start-time=${startMs / 1000.0}")
         player.media = media
         media.release()

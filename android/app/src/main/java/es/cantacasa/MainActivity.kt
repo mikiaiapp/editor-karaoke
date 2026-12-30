@@ -242,7 +242,7 @@ class MainActivity : Activity() {
                 when (i) {
                     0 -> favorite(song)
                     1 -> queueEdit(song)
-                    else -> openWeb("borrar", song.folder)
+                    else -> confirmDelete(song)
                 }
             }.showWithKeys()
     }
@@ -265,6 +265,31 @@ class MainActivity : Activity() {
                 ).show()
             }
         }
+    }
+
+    /** Borrar con confirmación: la canción se mueve a la carpeta .papelera de la biblioteca (se puede recuperar a mano). */
+    private fun confirmDelete(song: SongEntry) {
+        AlertDialog.Builder(this)
+            .setTitle("¿Borrar «${song.artist} - ${song.title}»?")
+            .setMessage("Se mueve a la carpeta .papelera de la biblioteca; no se pierde y se puede recuperar desde un ordenador.")
+            .setPositiveButton("Borrar") { _, _ ->
+                thread {
+                    val versions = songs.count { it.folder == song.folder }
+                    val result = runCatching {
+                        Nas.moveToTrash(this, song.folder, if (versions > 1) song.txt else null, java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()))
+                        Library.remove(this) { if (versions > 1) it.path == song.path else it.folder == song.folder }
+                    }
+                    runOnUiThread {
+                        if (result.isSuccess) {
+                            songs = Library.load(this)
+                            filter()
+                            status.text = "${song.title} movida a la papelera"
+                        } else Toast.makeText(this, "No se pudo borrar: ${result.exceptionOrNull()?.message ?: "sin permiso de escritura"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .showWithKeys()
     }
 
     private fun openWeb(action: String, folder: String) {
