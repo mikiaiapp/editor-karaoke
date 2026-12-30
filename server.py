@@ -178,7 +178,10 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def _cookie(self, valor, segundos):
-        seguro = "; Secure" if auth.APP_URL.startswith("https") else ""
+        # Secure solo cuando la petición llega por HTTPS (directa o a través de un proxy inverso que lo indique), para que también
+        # funcione entrar por la dirección http de la red local
+        https = (self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https") or (auth.APP_URL.startswith("https") and not self.headers.get("X-Forwarded-Proto"))
+        seguro = "; Secure" if https else ""
         return "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s" % (auth.COOKIE, valor, segundos, seguro)
 
     def _fichero(self, ruta, cache="no-cache"):
@@ -287,7 +290,8 @@ class Manejador(BaseHTTPRequestHandler):
         ruta = urllib.parse.urlparse(self.path).path
         try:
             origen = self.headers.get("Origin")
-            if origen and urllib.parse.urlparse(origen).netloc != self.headers.get("Host"):
+            permitidos = {self.headers.get("Host"), self.headers.get("X-Forwarded-Host"), urllib.parse.urlparse(auth.APP_URL).netloc}
+            if origen and urllib.parse.urlparse(origen).netloc not in permitidos:
                 return self._json({"error": "Origen no permitido"}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             if n > 5_000_000:

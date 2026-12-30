@@ -49,6 +49,12 @@ def codigo_totp(secreto):
 
 try:
     a = Cliente()
+    r = urllib.request.urlopen(urllib.request.Request(B + "/api/auth/info"))                 # sin proxy: la cookie no es «Secure»
+    req = urllib.request.Request(B + "/api/auth/salir", b"{}", {"Content-Type": "application/json", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "ultra.example.invalid", "Origin": "https://ultra.example.invalid"})
+    r = urllib.request.urlopen(req)                                                           # detrás de un proxy HTTPS: cookie «Secure» y origen aceptado
+    assert "Secure" in r.headers["Set-Cookie"], r.headers["Set-Cookie"]
+    r = urllib.request.urlopen(urllib.request.Request(B + "/api/auth/salir", b"{}", {"Content-Type": "application/json"}))
+    assert "Secure" not in r.headers["Set-Cookie"]
     assert b"[hidden]{display:none!important}" in urllib.request.urlopen(B + "/estilo.css").read()   # el atributo hidden debe ocultar siempre (bug: la pantalla de acceso no se iba)
     for ruta, tipo in (("/", "text/html"), ("/manifest.webmanifest", "application/manifest+json"), ("/iconos/apple-touch-icon.png", "image/png"), ("/ptr.js", "javascript")):
         r = urllib.request.urlopen(B + ruta)
