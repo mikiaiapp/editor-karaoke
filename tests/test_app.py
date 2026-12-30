@@ -158,6 +158,14 @@ try:
     assert set(d("/api/karaoke/jugadores")["jugadores"]) == {"Ana", "Mari", "Corta"}
     h = d("/api/karaoke/historial?c=" + urllib.request.quote("Artista - Tema"))
     assert h["veces"] == 2 and h["mejores"][0]["jugador"] == "Mari" and h["mejores"][0]["puntos"] == 8123, h        # sin duplicar la de la web; la versión corta no cuenta
+    d("/api/karaoke/resultado", {"c": "Artista - Tema", "titulo": "Tema", "artista": "Artista", "dificultad": "normal", "voces": "mia+corta", "corta": True,
+                                 "jugadores": [{"nombre": "Ana", "puntos": 9999, "notas": 1, "doradas": 1, "frases": 1, "precision": 1}]})
+    ult = [json.loads(x) for x in open(os.path.join(canc, "_puntuaciones.jsonl"), encoding="utf-8")][-1]
+    assert ult["short"] is True and ult["difficulty"] == 1, ult                                                          # la versión corta se marca como en Android
+    pu = d("/api/karaoke/puntos?p=todo")
+    assert [j["nombre"] for j in pu["jugadores"]] == ["Mari", "Ana"] and pu["total"] == 2 and pu["jugadores"][0]["media"] == 8123 and pu["top"][0]["puntos"] == 8123, pu
+    assert d("/api/karaoke/puntos?p=hoy")["total"] == 2
+    assert d("/api/canciones")[0]["veces"] == 2                                                                      # «más cantadas» / «sin probar»
     d("/api/favorita", {"c": "Artista - Tema", "valor": True})
     assert d("/api/canciones")[0]["fav"] is True
     d("/api/favorita", {"c": "../x", "valor": True}, 400)

@@ -29,13 +29,15 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 // ---------- Vistas ----------
 function vista(nombre) {
   S.vista = nombre;
-  for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes"]) $("vista-" + v).hidden = v !== nombre;
+  for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos"]) $("vista-" + v).hidden = v !== nombre;
   $("aviso-karaoke").hidden = !(nombre === "canciones" && S.modo === "karaoke");
   document.querySelectorAll(".selector-modo button").forEach((b) => b.classList.toggle("activo", nombre !== "inicio" && b.dataset.modo === S.modo));
   const activa = nombre === "editor" ? "canciones" : nombre;
+  $("desc-menu").classList.toggle("activa", nombre === "descargas");
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
   if (nombre !== "editor") $("video").pause();
   if (nombre === "descargas") pintarTrabajos();
+  if (nombre === "puntos") cargarPuntos();
   if (nombre === "ajustes") cargarAjustes();
   if (nombre === "canciones") cargarLista();
   scrollTo(0, 0);
@@ -47,7 +49,8 @@ document.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => vista(
 $("volver").onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; marcarSucio(false); vista("canciones"); };
 
 // ---------- Canciones: selector como el de la app de karaoke ----------
-const LISTAS = ["Todas", "★ Favoritas", "Navidad", "Infantiles", "Años 70", "Años 80", "Años 90", "Años 2000", "Años 2010"];
+const LISTAS = ["Todas", "★ Favoritas", "Más cantadas", "Aún sin probar", "Navidad", "Infantiles", "Años 70", "Años 80", "Años 90", "Años 2000", "Años 2010"];
+const DECADAS = {"Años 70": "197", "Años 80": "198", "Años 90": "199", "Años 2000": "200", "Años 2010": "201"};
 const NOVEDADES = [["Todas las canciones", 0], ["Último día", 1], ["Última semana", 7], ["Último mes", 30]];
 Object.assign(S, {orden: "artista", verArtistas: false, dias: 0, lista: [], listaSel: 0, artista: null});
 S.lista = [];
@@ -78,10 +81,13 @@ function filtradas() {
   ls.sort((a, b) => S.orden === "titulo" ? a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()) : (claveArtista(a).localeCompare(claveArtista(b)) || a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase())));
   if (S.dias > 0) { const desde = Date.now() / 1000 - S.dias * 86400; ls = ls.filter((c) => c.anadida > desde).sort((a, b) => b.anadida - a.anadida); }
   const etiq = (c) => sinTildes(c.genero + " " + c.titulo + " " + c.nombre);
-  if (S.listaSel === 1) ls = ls.filter((c) => c.fav);
-  else if (S.listaSel === 2) ls = ls.filter((c) => NAVIDAD.test(etiq(c)));
-  else if (S.listaSel === 3) ls = ls.filter((c) => INFANTIL.test(etiq(c)));
-  else if (S.listaSel >= 4) { const pre = ["197", "198", "199", "200", "201"][S.listaSel - 4]; ls = ls.filter((c) => (c.anio || "").startsWith(pre)); }
+  const lista = LISTAS[S.listaSel];
+  if (lista === "★ Favoritas") ls = ls.filter((c) => c.fav);
+  else if (lista === "Más cantadas") ls = ls.filter((c) => c.veces > 0).sort((x, y) => y.veces - x.veces);
+  else if (lista === "Aún sin probar") ls = ls.filter((c) => !c.veces);
+  else if (lista === "Navidad") ls = ls.filter((c) => NAVIDAD.test(etiq(c)));
+  else if (lista === "Infantiles") ls = ls.filter((c) => INFANTIL.test(etiq(c)));
+  else if (DECADAS[lista]) ls = ls.filter((c) => (c.anio || "").startsWith(DECADAS[lista]));
   if (S.artista) ls = ls.filter((c) => claveArtista(c) === S.artista).sort((a, b) => a.titulo.toLowerCase().localeCompare(b.titulo.toLowerCase()));
   return ls;
 }
@@ -172,13 +178,40 @@ $("m-volver").onclick = () => { S.artista = null; pintarLista(); };
 const alElegir = (nombre) => (S.modo === "karaoke" ? Karaoke.preparar(nombre) : abrir(nombre));
 $("azar").onclick = () => { const ls = filtradas(); if (ls.length) alElegir(ls[Math.floor(Math.random() * ls.length)].nombre); };
 $("ini-karaoke").onclick = () => { S.modo = "karaoke"; vista("canciones"); };
+$("ini-descargas").onclick = () => vista("descargas");
 $("ini-editor").onclick = () => { S.modo = "editor"; vista("canciones"); };
 function ponerModo(m) {
   if (S.vista === "editor" && S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
   if (S.vista === "editor") marcarSucio(false);
   S.modo = m; vista("canciones");
 }
+$("logo-inicio").onclick = () => vista("inicio");
+$("desc-menu").onclick = (e) => { e.stopPropagation(); const p = $("desc-panel"); p.hidden = !p.hidden; $("desc-menu").setAttribute("aria-expanded", String(!p.hidden)); };
+document.querySelectorAll("#desc-panel button").forEach((b) => { b.onclick = () => { $("desc-panel").hidden = true; vista(b.dataset.ir); }; });
+document.addEventListener("click", () => { $("desc-panel").hidden = true; });
 document.querySelectorAll(".selector-modo button").forEach((b) => { b.onclick = () => ponerModo(b.dataset.modo); });
+
+// ---------- Vídeo: el navegador solo reproduce H.264/VP8/VP9/AV1; el resto se convierte en el servidor una vez ----------
+async function resolverVideo(nombre, alProgreso, activo) {
+  for (let i = 0; i < 1500; i++) {
+    let e;
+    try { e = await api("/api/video?c=" + encodeURIComponent(nombre)); } catch (x) { return null; }
+    if (activo && !activo()) return null;
+    if (e.estado === "listo") return e.url;
+    if (e.estado === "no") return null;
+    if (alProgreso) alProgreso(e);
+    await new Promise((res) => setTimeout(res, 3000));
+  }
+  return null;
+}
+const textoConversion = (e) => "🎞️ Preparando el vídeo para el navegador (formato antiguo, solo la primera vez)" + (e.cola ? " — en cola…" : e.progreso ? " — " + e.progreso.replace(/^convirtiendo el vídeo — /, "") : "…");
+async function cargarVideoEditor(nombre) {
+  const aviso = $("aviso");
+  const url = await resolverVideo(nombre, (e) => { aviso.hidden = false; aviso.textContent = textoConversion(e); }, () => S.nombre === nombre);
+  if (S.nombre !== nombre) return;
+  if (url) { $("video").src = url + (url.startsWith("/medio/") ? "?v=" + Date.now() : ""); if (aviso.textContent.startsWith("🎞️")) aviso.hidden = true; }
+  else { aviso.hidden = false; aviso.textContent = "⚠️ No se ha podido preparar el vídeo."; }
+}
 
 // ---------- Abrir ----------
 async function abrir(nombre) {
@@ -192,7 +225,8 @@ async function abrir(nombre) {
   $("titulo").textContent = nombre;
   const v = $("video");
   const f = d.medios.video || d.medios.mp3;
-  v.src = f ? urlMedio(nombre, f) + "?v=" + Date.now() : "";
+  v.removeAttribute("src");
+  if (d.medios.video) cargarVideoEditor(nombre); else if (d.medios.mp3) v.src = urlMedio(nombre, d.medios.mp3) + "?v=" + Date.now();
   v.playbackRate = parseFloat($("velocidad").value);
   $("esduo").checked = !!S.modelo.cantantes;
   $("cant1").value = (S.modelo.cantantes && S.modelo.cantantes[0]) || "";
@@ -806,6 +840,34 @@ async function entrar() {
   ofrecerPK();
 }
 
+// ---------- Puntos: comparativa entre cantantes (web + app de Android) ----------
+S.periodo = "todo";
+document.querySelectorAll("#pt-periodo button").forEach((b) => { b.onclick = () => { S.periodo = b.dataset.p; document.querySelectorAll("#pt-periodo button").forEach((x) => x.classList.toggle("sel", x === b)); cargarPuntos(); }; });
+const COLORES_JUG = ["#00e5ff", "#ff4081", "#ffd600", "#69f0ae", "#ce93d8", "#ff9100", "#40c4ff", "#ff6e6e"];
+async function cargarPuntos() {
+  let d;
+  try { d = await api("/api/karaoke/puntos?p=" + S.periodo); } catch (e) { return; }
+  const cont = $("pt-jugadores"), top = $("pt-top");
+  cont.replaceChildren(); top.replaceChildren();
+  $("pt-total").textContent = d.total ? d.total + " actuaciones · " + d.jugadores.length + " cantantes" : "";
+  if (!d.jugadores.length) cont.append(el("p", {className: "estado", textContent: "Todavía no hay puntuaciones en este periodo. ¡A cantar! 🎤"}));
+  d.jugadores.forEach((j, i) => {
+    const color = COLORES_JUG[i % COLORES_JUG.length];
+    const barra = el("i"); barra.style.width = Math.max(3, j.media / 100) + "%"; barra.style.background = color;
+    const detalle = el("div", {className: "pt-detalle", hidden: true}, ...j.mejores.map((m) => el("div", {className: "pt-fila"}, el("span", {textContent: m.titulo}), el("b", {textContent: m.puntos}))));
+    const tarjeta = el("div", {className: "pt-jug"},
+      el("div", {className: "pt-cab"}, el("div", {className: "pt-avatar", textContent: (j.nombre || "?").charAt(0).toUpperCase(), style: "background:" + color}),
+        el("div", {className: "pt-nombre"}, el("b", {textContent: (i === 0 ? "🥇 " : i === 1 ? "🥈 " : i === 2 ? "🥉 " : "") + j.nombre}),
+          el("small", {textContent: j.veces + (j.veces === 1 ? " canción cantada" : " canciones cantadas") + " · " + j.distintas + " distintas"})),
+        el("div", {className: "pt-media"}, el("b", {textContent: j.media}), el("small", {textContent: "media"}))),
+      el("div", {className: "pt-barra"}, barra),
+      el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}), detalle);
+    tarjeta.onclick = () => { detalle.hidden = !detalle.hidden; };
+    cont.append(tarjeta);
+  });
+  d.top.forEach((p) => top.append(el("li", {}, el("b", {textContent: p.puntos}), " · " + p.jugador + " — " + p.titulo + " ", el("small", {textContent: new Date(p.fecha * 1000).toLocaleDateString()}))));
+}
+
 // ---------- Descargas y trabajos ----------
 document.querySelectorAll("#d-modo button").forEach((b) => { b.onclick = () => document.querySelectorAll("#d-modo button").forEach((x) => x.classList.toggle("sel", x === b)); });
 $("d-ir").onclick = async () => {
@@ -944,10 +1006,18 @@ async function cargarAjustes() {
   $("c-2fa-activar").hidden = S.yo.totp; $("c-2fa-quitar").hidden = !S.yo.totp;
   $("admin").hidden = !d.admin;
   pintarClavesAjustes();
+  api("/api/video/pendientes").then((v) => {
+    $("v-estado").textContent = v.pendientes ? "⏳ " + v.pendientes + " de " + v.total + " con vídeo antiguo" : "✅ todos listos (" + v.total + ")";
+    $("v-convertir").hidden = !v.pendientes; $("v-convertir").disabled = !a.remoto;
+    $("v-convertir").title = a.remoto ? "Prepara en el PC los vídeos antiguos (AVI…) que el navegador no reproduce; el original no se toca" : "Activa antes «Usar el PC» y guarda los ajustes";
+  }).catch(() => {});
   if (d.admin) { $("ad-registro").checked = d.admin.registro_abierto; $("ad-usuarios").textContent = d.admin.usuarios.join(", "); }
 }
 $("a-canciones-b").onclick = async () => { const r = await elegirCarpeta($("a-canciones").value, "🎵 Carpeta de canciones"); if (r) $("a-canciones").value = r; };
 $("a-descargas-b").onclick = async () => { const r = await elegirCarpeta($("a-descargas").value, "⬇️ Carpeta de descargas"); if (r) $("a-descargas").value = r; };
+$("v-convertir").onclick = async () => {
+  try { await api("/api/video/biblioteca", {}); vista("descargas"); } catch (e) { alert(e.message); }
+};
 $("a-guardar").onclick = async () => {
   try {
     await api("/api/ajustes", {descargas: $("a-descargas").value, canciones: $("a-canciones").value, procesar: $("a-procesar").checked, remoto: $("a-remoto").checked,

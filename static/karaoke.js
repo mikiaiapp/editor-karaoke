@@ -110,7 +110,7 @@ registerProcessor('captura',Captura);`;
   }
 
   // ---------- Micrófono ----------
-  const msAPulso = (ms) => (ms - K.gap) * K.bpm / 15000;
+  const msAPulso = (ms) => (ms - K.gap - (K.desfase || 0)) * K.bpm / 15000;
   async function abrirFlujo(idDispositivo) {
     if (K.flujo) K.flujo.getTracks().forEach((t) => t.stop());
     if (K.nodo) { try { K.nodo.disconnect(); } catch (e) { /* */ } K.nodo = null; }
@@ -149,6 +149,22 @@ registerProcessor('captura',Captura);`;
       j.sonando = tono !== null; j.tono = tono; j.tonoMs = performance.now();
       j.punt.alimentar(pulso, tono);
     });
+  }
+
+  // Pulso donde cortar la versión corta: la pausa más larga entre frases a los 75-120 s de empezar a cantar (null si la canción ya es corta)
+  function corteCorto(modelo) {
+    const ls = modelo.lineas.map((l) => ({ini: l.notas[0].ini, fin: l.notas[l.notas.length - 1].ini + l.notas[l.notas.length - 1].dur})).sort((a, b) => a.ini - b.ini);
+    if (!ls.length) return null;
+    const ms = (b) => K.gap + b * 15000 / K.bpm, primero = ms(ls[0].ini);
+    let cantado = ls[0].fin, mejor = null, mejorPausa = -1;
+    for (const sig of ls.slice(1)) {
+      const en = (ms(cantado) - primero) / 1000;
+      if (en > 120 && mejor !== null) break;
+      const pausa = sig.ini - cantado;
+      if (en >= 75 && pausa >= 0 && pausa > mejorPausa) { mejor = cantado; mejorPausa = pausa; if (en > 120) break; }
+      cantado = Math.max(cantado, sig.fin);
+    }
+    return mejor;
   }
 
   // ---------- Preparación: usuario del micro 1 y del micro 2 (si la canción es un dúo) y a cantar ----------
@@ -197,6 +213,12 @@ registerProcessor('captura',Captura);`;
     $("kp-nombre").textContent = cabecera("TITLE") || nombre; $("kp-artista").textContent = cabecera("ARTIST");
     const total = d.modelo.lineas.length ? Math.round(Math.max(...d.modelo.lineas.map((l) => l.notas[l.notas.length - 1].ini + l.notas[l.notas.length - 1].dur)) * 15 / K.bpm) : 0;
     $("kp-info").textContent = (duo ? "👥 Dúo" : "🎤 Un solo cantante") + " · " + d.modelo.lineas.length + " frases · " + Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0") + " de canto";
+    K.videoUrl = null; $("kp-video-msg").textContent = "";
+    if (d.medios.video) {
+      $("kp-video-msg").textContent = "🎞️ Comprobando el vídeo…";
+      resolverVideo(nombre, (e) => { $("kp-video-msg").textContent = textoConversion(e) + ". Puedes cantar ya sin vídeo."; }, () => K.nombre === nombre)
+        .then((url) => { if (K.nombre !== nombre) return; K.videoUrl = url; $("kp-video-msg").textContent = url ? "🎞️ Vídeo listo." : "⚠️ No se ha podido preparar el vídeo: se canta sin él."; });
+    }
     const cv = $("kp-cover"); cv.hidden = !d.medios.cover; if (d.medios.cover) cv.src = urlMedio(nombre, d.medios.cover);
     $("kp-latencia").value = leer("ek_kar_lat", "150"); $("kp-dificultad").value = leer("ek_kar_dif", "2");
     const cant = d.modelo.cantantes || [];
@@ -206,6 +228,9 @@ registerProcessor('captura',Captura);`;
     const nombres = await jugadoresConocidos();
     rellenarUsuarios($("kp-u1"), nombres, leer("ek_kar_u1", ""), false);
     rellenarUsuarios($("kp-u2"), nombres, leer("ek_kar_u2", ""), true, "— Nadie: canto yo las dos voces");
+    K.corte = corteCorto(d.modelo);
+    $("kp-largo-fila").hidden = K.corte === null; activar("#kp-largo", "completa");
+    $("kp-letra").value = leer("ek_kar_letra", "completa");
     const hay = !!d.medios.instrumental;
     document.querySelector('#kp-version [data-v="mia"]').disabled = !hay;
     if (!hay) activar("#kp-version", "original");
@@ -230,6 +255,7 @@ registerProcessor('captura',Captura);`;
       (sinJugador ? "👤 Elige o añade el jugador del micro 1 para poder cantar." : "✅ Micrófono activo (" + K.canales + (K.canales === 1 ? " canal" : " canales") + "). Si quieres comprobarlo, mira las barras en Opciones.");
   }
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
+  document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
   $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
@@ -252,13 +278,15 @@ registerProcessor('captura',Captura);`;
     const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = duo && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
     guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_dif", $("kp-dificultad").value);
     K.latencia = parseFloat($("kp-latencia").value) || 0; K.tolerancia = +$("kp-dificultad").value; K.version = version;
+    K.corta = K.corte !== null && valorActivo("#kp-largo") === "corta"; K.modoLetra = $("kp-letra").value; guardar("ek_kar_letra", K.modoLetra);
+    K.desfase = parseFloat(leer("ek_kar_des_" + K.nombre, "0")) || 0;
     K.jug = [];
     for (let i = 0; i < n; i++) {
       const voz = !duo ? 0 : (n === 2 ? i + 1 : 0);
-      const lineas = lineasDe(K.modelo, voz);
+      const lineas = lineasDe(K.modelo, voz).filter((l) => !K.corta || l.notas[0].inicio < K.corte);
       const notas = lineas.flatMap((l) => l.notas);
       K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: COLORES[i], lineas,
-        punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0,
+        punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0, sigLinea: 0, racha: 0, mejorRacha: 0, msg: null, msgHasta: 0,
         lo: Math.min(...notas.map((x) => x.tono)) - 1, hi: Math.max(...notas.map((x) => x.tono)) + 1});
     }
     K.video = $("kj-video"); K.audio = $("kj-audio");
@@ -266,14 +294,16 @@ registerProcessor('captura',Captura);`;
     const fichero = version === "mia" && instr ? instr : (original || instr);
     K.audio.src = fichero ? urlMedio(K.nombre, fichero) : ""; K.audio.volume = 1;
     fetch(urlMedio(K.nombre, (version === "mia" && instr ? K.modelo.cabeceras.find(([k]) => k === "INSTRUMENTAL")[1] : cabecera("MP3")) + ".gain")).then((r) => r.ok ? r.text() : "0")
-      .then((t) => { const db = parseFloat(t); if (isFinite(db)) K.audio.volume = Math.min(1, Math.pow(10, db / 20)); }).catch(() => {});
-    K.video.src = K.medios.video ? urlMedio(K.nombre, K.medios.video) : ""; K.video.muted = !!fichero;
-    K.ultimoFin = Math.max(...K.jug.flatMap((j) => j.lineas.map((l) => l.notas[l.notas.length - 1].fin)));
+      .then((t) => { const db = parseFloat(t); if (isFinite(db)) { K.volBase = Math.min(1, Math.pow(10, db / 20)); K.audio.volume = K.volBase * K.vol; } }).catch(() => {});
+    K.volBase = 1;
+    K.video.removeAttribute("src"); if (K.videoUrl) K.video.src = K.videoUrl; K.video.muted = !!fichero;
+    K.ultimoFin = K.corta ? K.corte : Math.max(...K.jug.flatMap((j) => j.lineas.map((l) => l.notas[l.notas.length - 1].fin)));
+    K.vol = 1; $("kj-vol").value = 100; actualizarMenuAjustes();
     $("kar-prep").hidden = true; $("kar-juego").hidden = false; $("kj-final").hidden = true; $("kj-menu").hidden = true;
     K.audio.currentTime = 0; K.video.currentTime = 0; K.fin = false; K.pausa = false; K.jugando = true;
     if (K.ctx && K.ctx.state === "suspended") K.ctx.resume();
     (fichero ? K.audio : K.video).play().catch(() => {});
-    if (K.medios.video) K.video.play().catch(() => {});
+    if (K.videoUrl) K.video.play().catch(() => {});
     K.audio.onended = () => finalizar();
     cancelAnimationFrame(K.raf); K.raf = requestAnimationFrame(bucle);
   }
@@ -282,8 +312,11 @@ registerProcessor('captura',Captura);`;
     if (!K.jugando) return;
     K.raf = requestAnimationFrame(bucle);
     const m = maestro();
-    if (K.audio.src && K.medios.video && !K.pausa && Math.abs(K.video.currentTime - K.audio.currentTime) > 0.25) K.video.currentTime = K.audio.currentTime;
+    if (K.videoUrl && !K.video.getAttribute("src")) { K.video.src = K.videoUrl; K.video.currentTime = m.currentTime; K.video.play().catch(() => {}); }     // el vídeo terminó de prepararse con la canción ya en marcha
+    if (K.audio.src && K.videoUrl && !K.pausa && Math.abs(K.video.currentTime - K.audio.currentTime) > 0.25) K.video.currentTime = K.audio.currentTime;
     dibujar(m.currentTime * 1000, ahora);
+    const salto = objetivoSalto(m.currentTime * 1000);
+    $("kj-saltar").hidden = salto === null || K.pausa;
     if (!K.fin && m.currentTime * 1000 > msAPulsoInverso(K.ultimoFin) + 2500) finalizar();
   }
   const msAPulsoInverso = (pulso) => K.gap + pulso * 15000 / K.bpm;
@@ -303,8 +336,20 @@ registerProcessor('captura',Captura);`;
     g.font = "700 " + Math.max(14, Math.min(20, W / 40)) + "px system-ui,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
     g.fillStyle = "#ffd600"; g.fillText((cabecera("TITLE") || K.nombre).slice(0, 40), 14, 24);
     if (ahora - K.ultimaPuntuacion > 250) { K.ultimaPuntuacion = ahora; K.jug.forEach((j) => { j.puntos = j.punt.desglose().total; }); }
+    const quedan = Math.max(0, Math.round((msAPulsoInverso(K.ultimoFin) - ms) / 1000));
+    g.textAlign = "center"; g.fillStyle = "rgba(255,255,255,.85)"; g.fillText("⏱ " + Math.floor(quedan / 60) + ":" + String(quedan % 60).padStart(2, "0"), W / 2, 24);
     g.textAlign = "right";
-    K.jug.forEach((j, i) => { g.fillStyle = j.color; g.fillText(j.nombre + "  " + j.puntos, W - 70 - i * Math.min(260, W / 3), 24); });
+    K.jug.forEach((j, i) => { g.fillStyle = j.color; g.fillText(j.nombre + "  " + j.puntos + (j.racha >= 2 ? "  🔥" + j.racha : ""), W - 70 - i * Math.min(260, W / 3), 24); });
+    // comentario al terminar cada frase y rachas
+    K.jug.forEach((j) => {
+      while (j.sigLinea < j.lineas.length && pulso > j.lineas[j.sigLinea].notas[j.lineas[j.sigLinea].notas.length - 1].fin + 3) {
+        const razon = j.punt.razon(j.lineas[j.sigLinea]); j.sigLinea++;
+        if (razon === null) continue;
+        if (razon >= 0.9) { j.racha++; j.mejorRacha = Math.max(j.mejorRacha, j.racha); j.msg = j.racha >= 2 ? "🔥 ¡Racha de " + j.racha + "!" : "¡Perfecto! ⭐"; }
+        else { j.racha = 0; j.msg = razon >= 0.7 ? "¡Muy bien!" : razon >= 0.4 ? "Bien" : razon > 0.1 ? "¡Ánimo!" : null; }
+        j.msgHasta = ahora + 1700;
+      }
+    });
     // pistas de tono y letra
     const zonaT = 54, zonaB = H * 0.60, carril = (zonaB - zonaT) / n, xAhora = W * 0.2, pxSeg = (W - xAhora - 16) / 4.0, pxPulso = pxSeg * 15 / K.bpm;
     K.jug.forEach((j, i) => {
@@ -330,6 +375,7 @@ registerProcessor('captura',Captura);`;
         if (ini === null) { ini = p; tonoIni = v[0]; acierto = v[1]; }
       }
       volcar(Math.floor(pulso) + 1);
+      if (j.msg && ahora < j.msgHasta) { g.save(); g.globalAlpha = Math.min(1, (j.msgHasta - ahora) / 500); g.font = "800 " + Math.max(18, Math.min(34, W / 36)) + "px system-ui,sans-serif"; g.textAlign = "right"; g.fillStyle = "#ffd600"; g.strokeStyle = "rgba(0,0,0,.7)"; g.lineWidth = 5; g.strokeText(j.msg, W - 24, y0 + 28); g.fillText(j.msg, W - 24, y0 + 28); g.restore(); }
       g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(xAhora, y0 - 4); g.lineTo(xAhora, y1 + 4); g.stroke();
       if (j.tono !== null && performance.now() - j.tonoMs < 250) {      // marcador de la voz
         let p = j.tono; while (p > j.hi + 6) p -= 12; while (p < j.lo - 6) p += 12;
@@ -345,13 +391,17 @@ registerProcessor('captura',Captura);`;
       if (actual && pulso > actual.notas[actual.notas.length - 1].fin + 8 && ls[k + 1]) actual = ls[k + 1], k++;
       if (!actual && ls[0]) { actual = ls[0]; k = 0; }
       const y = zonaL0 + i * altoL;
-      if (actual) frase(g, actual, pulso, W, y + altoL * 0.38, Math.min(altoL * 0.42, H * 0.07), j.color, true);
-      const sig = ls[k + 1]; if (sig) frase(g, sig, pulso, W, y + altoL * 0.82, Math.min(altoL * 0.28, H * 0.045), j.color, false);
+      if (actual) frase(g, actual, pulso, W, y + altoL * 0.38, Math.min(altoL * 0.42, H * 0.07), j.color, true, K.modoLetra);
+      const sig = ls[k + 1]; if (sig) frase(g, sig, pulso, W, y + altoL * 0.82, Math.min(altoL * 0.28, H * 0.045), j.color, false, K.modoLetra);
     });
   }
-  function frase(g, linea, pulso, W, y, tam, color, progreso) {
+  function frase(g, linea, pulso, W, y, tam, color, progreso, modo) {
     let size = tam; g.textAlign = "left"; g.textBaseline = "middle";
-    const textos = linea.notas.map((n) => n.texto);
+    // «huecos»: cada dos sílabas una se oculta hasta que se canta; «oculta»: todas (lo oculto aparece al pasar)
+    const textos = linea.notas.map((n, i) => {
+      if (!modo || modo === "completa" || pulso >= n.inicio) return n.texto;
+      return (modo === "huecos" && i % 2 === 0) ? n.texto : n.texto.replace(/\S/g, "·");
+    });
     let anchos;
     for (;;) {
       g.font = "800 " + size + "px system-ui,sans-serif";
@@ -373,15 +423,54 @@ registerProcessor('captura',Captura);`;
   function pausar(si) {
     if (!K.jugando || K.fin) return;
     K.pausa = si; $("kj-menu").hidden = !si;
-    if (si) { K.audio.pause(); K.video.pause(); } else { if (K.audio.src) K.audio.play(); if (K.medios.video) K.video.play(); }
+    if (si) { K.audio.pause(); K.video.pause(); } else { if (K.audio.src) K.audio.play(); if (K.videoUrl) K.video.play(); }
   }
+  // Saltar introducciones, instrumentales largos y el final: devuelve el instante (ms) al que ir, o null si no procede
+  function objetivoSalto(ms) {
+    if (!K.jug.length || K.fin) return null;
+    const bps = K.bpm / 15, pulso = msAPulso(ms);
+    const inicios = K.jug.flatMap((j) => j.lineas.map((l) => [l.notas[0].inicio, l.notas[l.notas.length - 1].fin])).sort((a, b) => a[0] - b[0]);
+    const enCurso = inicios.some(([a, b]) => pulso >= a - 2 * bps && pulso <= b + 1 * bps);
+    if (enCurso) return null;
+    const sig = inicios.find(([a]) => a > pulso);
+    if (!sig) return pulso > K.ultimoFin + 2 * bps ? "fin" : null;
+    return sig[0] - pulso > 8 * bps ? K.gap + K.desfase + (sig[0] - 3 * bps) * 15000 / K.bpm : null;
+  }
+  function saltar() {
+    const m = maestro(), o = objetivoSalto(m.currentTime * 1000);
+    if (o === null) return;
+    if (o === "fin") { finalizar(); return; }
+    K.audio.currentTime = o / 1000; if (K.videoUrl) K.video.currentTime = o / 1000;
+  }
+  $("kj-saltar").onclick = saltar;
+  function actualizarMenuAjustes() {
+    $("kj-des-val").textContent = (K.desfase > 0 ? "+" : "") + Math.round(K.desfase) + " ms";
+    const hay = !!K.medios.instrumental && !!K.medios.mp3;
+    $("kj-voz").disabled = !hay;
+    $("kj-voz").textContent = K.version === "mia" ? "🎵 Pasar a la voz original" : "🎙️ Quitar la voz original (canto yo)";
+  }
+  function cambiarDesfase(d) {
+    K.desfase = Math.max(-1500, Math.min(1500, (K.desfase || 0) + d)); guardar("ek_kar_des_" + K.nombre, String(K.desfase)); actualizarMenuAjustes();
+  }
+  $("kj-des-menos").onclick = () => cambiarDesfase(-50); $("kj-des-mas").onclick = () => cambiarDesfase(50);
+  $("kj-vol").oninput = () => { K.vol = +$("kj-vol").value / 100; K.audio.volume = (K.volBase || 1) * K.vol; };
+  $("kj-voz").onclick = () => {
+    const nueva = K.version === "mia" ? "original" : "mia", t = K.audio.currentTime, fich = nueva === "mia" ? K.medios.instrumental : K.medios.mp3;
+    if (!fich) return;
+    K.version = nueva; K.audio.src = urlMedio(K.nombre, fich);
+    K.audio.addEventListener("loadedmetadata", () => { K.audio.currentTime = t; }, {once: true});
+    K.audio.volume = (K.volBase || 1) * K.vol; actualizarMenuAjustes();
+  };
   $("kj-pausa").onclick = () => pausar(true);
   $("kj-seguir").onclick = () => pausar(false);
+  function toastKar(t) { const x = $("kj-toast"); x.textContent = t; x.hidden = false; clearTimeout(K.tt); K.tt = setTimeout(() => { x.hidden = true; }, 1500); }
   $("kj-reiniciar").onclick = () => { cerrarJuego(); empezar(); };
   $("kj-salir").onclick = () => { cerrarJuego(); $("kar-prep").hidden = true; };
   document.addEventListener("keydown", (e) => {
     if (!K.jugando || K.fin) return;
     if (e.key === " " || e.key === "Escape" || e.key.toLowerCase() === "p") { e.preventDefault(); pausar(!K.pausa); }
+    else if (e.key === "ArrowRight" && !K.pausa) { e.preventDefault(); saltar(); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); cambiarDesfase(e.key === "ArrowUp" ? 50 : -50); toastKar("Desfase de la letra: " + (K.desfase > 0 ? "+" : "") + Math.round(K.desfase) + " ms"); }
   });
   function cerrarJuego() {
     K.jugando = false; cancelAnimationFrame(K.raf);
@@ -399,7 +488,7 @@ registerProcessor('captura',Captura);`;
     const cont = $("kj-final-puntos"); cont.replaceChildren();
     res.forEach((r, i) => cont.append(el("div", {className: "kj-jug" + (ganador === i ? " ganador" : "")},
       el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + r.nombre}), el("div", {className: "pts", textContent: r.total}),
-      el("div", {className: "desg", textContent: "Notas " + r.notas + " · Doradas " + r.doradas + " · Frases " + r.frases + " · Precisión " + r.precision + " %"}),
+      el("div", {className: "desg", textContent: "Notas " + r.notas + " · Doradas " + r.doradas + " · Frases " + r.frases + " · Precisión " + r.precision + " %" + (K.jug[i].mejorRacha >= 2 ? " · 🔥 Mejor racha " + K.jug[i].mejorRacha : "")}),
       el("div", {className: "vale", textContent: veredicto(r.total)}))));
     $("kj-final-tit").textContent = res.length > 1 && ganador >= 0 ? "🏆 ¡Gana " + res[ganador].nombre + "!" : "🏆 ¡Canción terminada!";
     $("kj-final-record").textContent = ""; $("kj-final").hidden = false;
@@ -407,8 +496,8 @@ registerProcessor('captura',Captura);`;
     try {
       const antes = await api("/api/karaoke/historial?c=" + encodeURIComponent(K.nombre)).catch(() => ({mejores: []}));
       const mejorAntes = antes.mejores.length ? antes.mejores[0].puntos : 0;
-      await api("/api/karaoke/resultado", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), dificultad: ["difícil", "normal", "fácil"][K.tolerancia], voces: K.version,
-        jugadores: res.map((r) => ({nombre: r.nombre, puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
+      await api("/api/karaoke/resultado", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), dificultad: ["difícil", "normal", "fácil"][K.tolerancia], voces: K.version + (K.corta ? "+corta" : ""),
+        corta: K.corta, jugadores: res.map((r) => ({nombre: r.nombre, puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
       const mejor = Math.max(...res.map((r) => r.total));
       $("kj-final-record").textContent = mejor > mejorAntes ? (mejorAntes ? "🎉 ¡Nuevo récord de esta canción! (antes: " + mejorAntes + ")" : "🎉 ¡Primer récord de esta canción!") : "Récord de la canción: " + mejorAntes;
     } catch (e) { /* sin sesión: no se guarda */ }

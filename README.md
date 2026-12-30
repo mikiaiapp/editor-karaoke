@@ -91,3 +91,7 @@ Necesitas Python 3.11+ y `ffmpeg`: `pip install -r requirements.txt` y después
 ## 🗺️ En el horizonte
 - Recortar la presentación y la despedida del vídeo.
 - Línea de tiempo con onda de audio para ajustar los tiempos arrastrando.
+
+## Vídeos compatibles con el navegador
+
+Los vídeos antiguos (AVI/mpeg4, FLV…) no se pueden ver en el navegador. La app los detecta y, si en Ajustes está activado «Usar el PC para el trabajo pesado», los convierte en el PC (con GPU si la hay) a un fichero `<nombre>.web.mp4` junto al original, que no se toca. Si no hay PC, los convierte el propio servidor. Los vídeos que descarga la app salen ya en MP4 H.264 + AAC. En Ajustes, «Prepararlos todos en el PC» convierte toda la biblioteca de una vez. Para activarlo hay que volver a ejecutar `Instalar_automatico.bat` en el PC.

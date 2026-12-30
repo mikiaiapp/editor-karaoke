@@ -128,7 +128,7 @@ def listar(uid):
             cab = cabeceras_rapidas(txt)
             _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
                                    "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
-                                   "cover": imagen_de_portada(c, cab, txt)}
+                                   "cover": imagen_de_portada(c, cab, txt), "video": fichero_real(c, cab.get("VIDEO"))}
         res.append(dict(_cache_lista[clave], nombre=n, mtime=mt))
     # «añadida»: igual que la app de karaoke: la primera vez que la biblioteca ve una canción; en la primera lectura de la biblioteca
     # no hay novedades (todo estaba ya) y después cada canción nueva cuenta desde el momento en que aparece.
@@ -136,7 +136,12 @@ def listar(uid):
     primera = not vistas
     favs = {x["nombre"] for x in db.q("SELECT nombre FROM favoritas WHERE usuario_id=?", (uid,))}
     ahora = time.time()
+    veces = {}
+    for p in puntuaciones_todas(uid):
+        veces[p["cancion"]] = veces.get(p["cancion"], 0) + 1
     for c in res:
+        c.pop("video", None)
+        c["veces"] = veces.get(c["nombre"], 0)
         if c["nombre"] not in vistas:
             vistas[c["nombre"]] = 0 if primera else ahora
             db.ejecutar("INSERT OR IGNORE INTO vistas(usuario_id,nombre,visto) VALUES(?,?,?)", (uid, c["nombre"], vistas[c["nombre"]]))
@@ -214,6 +219,84 @@ def validar_carpeta(ruta):
     return os.path.realpath(ruta)
 
 
+# ---------- Vídeo: los navegadores solo reproducen H.264/VP8/VP9/AV1 en mp4/webm; el resto (AVI antiguos…) se convierte una vez y se guarda en caché ----------
+VIDEO_DIRECTO = (".mp4", ".m4v", ".webm", ".mov")
+_codecs = {}
+
+
+def codec_de(ruta):
+    import re as _re
+    import subprocess
+    clave = (ruta, os.path.getmtime(ruta), os.path.getsize(ruta))
+    if clave not in _codecs:
+        try:
+            out = subprocess.run([herramientas.ffmpeg(), "-i", ruta], capture_output=True, text=True, timeout=30).stderr
+            m = _re.search(r"Video: (\w+)", out)
+            _codecs[clave] = m.group(1).lower() if m else ""
+        except Exception:
+            _codecs[clave] = ""
+    return _codecs[clave]
+
+
+def video_reproducible(ruta):
+    return ruta.lower().endswith(VIDEO_DIRECTO) and codec_de(ruta) in ("h264", "vp8", "vp9", "av1")
+
+
+def hash_video(ruta):
+    import hashlib
+    return hashlib.sha1(("%s|%d|%d" % (ruta, os.path.getsize(ruta), int(os.path.getmtime(ruta)))).encode()).hexdigest()[:24]
+
+
+def sidecar_web(carpeta, video):
+    """Vídeo ya preparado para el navegador junto al original («<vídeo>.web.mp4», lo deja el PC), o None."""
+    return fichero_real(carpeta, os.path.splitext(video)[0] + ".web.mp4")
+
+
+def estado_video(uid, nombre):
+    d = cancion(uid, nombre)
+    if not d or "video" not in d["medios"]:
+        return {"estado": "no"}
+    c = carpeta_segura(uid, nombre)
+    video = d["medios"]["video"]
+    ruta = os.path.join(c, video)
+    if video_reproducible(ruta):
+        return {"estado": "listo", "url": "/medio/%s/%s" % (urllib.parse.quote(nombre), urllib.parse.quote(video))}
+    web = sidecar_web(c, video)
+    if web:
+        return {"estado": "listo", "url": "/medio/%s/%s" % (urllib.parse.quote(nombre), urllib.parse.quote(web))}
+    h = hash_video(ruta)
+    destino = os.path.join(DATOS, "video", h + ".mp4")
+    if os.path.isfile(destino):
+        return {"estado": "listo", "url": "/convertido/" + h + ".mp4"}
+    aj = db.ajustes_get(uid)
+    tipo = "video_pc" if aj["remoto"] and aj["descargas"] else "video"          # con el PC activado, la conversión es cosa suya (más rápido que el NAS)
+    for t in db.q("SELECT id,tipo,estado,progreso,datos FROM trabajos WHERE usuario_id=? AND tipo IN ('video','video_pc','videos_pc') AND estado IN ('en cola','en curso') ORDER BY id DESC", (uid,)):
+        dt = json.loads(t["datos"] or "{}")
+        if dt.get("hash") == h or (t["tipo"] == "video_pc" and not dt.get("cancion")):         # este vídeo, o una conversión de toda la biblioteca en curso
+            return {"estado": "convirtiendo", "progreso": t["progreso"], "cola": t["estado"] == "en cola", "pc": t["tipo"] == "video_pc"}
+    trabajos.encolar(uid, tipo, "Preparar el vídeo de %s%s" % (nombre[:50], " (en el PC)" if tipo == "video_pc" else ""),
+                     {"origen": ruta, "destino": destino, "hash": h, "cancion": nombre})
+    return {"estado": "convirtiendo", "progreso": "", "cola": True, "pc": tipo == "video_pc"}
+
+
+def videos_pendientes(uid):
+    """(con vídeo, que el navegador no reproduce y sin preparar): se decide por la extensión; los mp4 con códec raro se detectan al abrirlos."""
+    total = pend = 0
+    r = raiz(uid)
+    for n in (os.listdir(r) if r and os.path.isdir(r) else []):
+        c = carpeta_segura(uid, n)
+        txt = c and fichero_txt(c)
+        if not txt:
+            continue
+        v = fichero_real(c, cabeceras_rapidas(txt).get("VIDEO"))
+        if not v:
+            continue
+        total += 1
+        if not v.lower().endswith(VIDEO_DIRECTO) and not sidecar_web(c, v):
+            pend += 1
+    return {"pendientes": pend, "total": total}
+
+
 # ---------- Puntuaciones compartidas con la app de karaoke de Android (_puntuaciones.jsonl en la carpeta de canciones) ----------
 def _jsonl_ruta(uid):
     r = raiz(uid)
@@ -252,6 +335,22 @@ def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, co
         return True
     except OSError:
         return False
+
+
+def puntuaciones_todas(uid):
+    """Todas las puntuaciones del usuario: las de la web (base de datos) y las de la app de Android (_puntuaciones.jsonl), sin duplicar
+    las que la web ya copió al fichero y sin las versiones cortas de Android. Cada una: fecha (s), jugador, puntos, cancion (carpeta), titulo."""
+    filas = [{"fecha": f["fecha"], "jugador": f["jugador"], "puntos": f["puntos"], "cancion": f["cancion"],
+              "titulo": ("%s - %s" % (f["artista"], f["titulo"])) if f["artista"] and f["titulo"] else (f["titulo"] or f["cancion"])}
+             for f in (dict(x) for x in db.q("SELECT fecha,jugador,puntos,cancion,titulo,artista FROM puntuaciones WHERE usuario_id=? AND IFNULL(voces,'') NOT LIKE '%+corta'", (uid,)))]
+    propias = [(f["jugador"], f["puntos"], f["fecha"]) for f in filas]
+    for d in jsonl_leer(uid):
+        t = d.get("time", 0) / 1000
+        if d.get("short") or any(j == d["player"] and p == int(d["score"]) and abs(x - t) < 5 for j, p, x in propias):
+            continue
+        ruta = str(d.get("path", ""))
+        filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": ruta.split("/")[0], "titulo": d.get("title") or ruta})
+    return filas
 
 
 # ---------- HTTP ----------
@@ -338,7 +437,7 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             if ruta == "/api/auth/info":
                 return self._json({"registro_abierto": auth.registro_abierto(), "hay_usuarios": db.uno("SELECT id FROM usuarios LIMIT 1") is not None})
-            if ruta.startswith("/api/") or ruta.startswith("/medio/"):
+            if ruta.startswith("/api/") or ruta.startswith("/medio/") or ruta.startswith("/convertido/"):
                 us = self.usuario()
                 if not us:
                     return self._json({"error": "Sesión no iniciada"}, 401)
@@ -368,11 +467,53 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(listar(uid))
         if ruta == "/api/passkeys":
             return self._json(passkeys.listar(uid))
+        if ruta == "/api/video":
+            return self._json(estado_video(uid, q.get("c", [""])[0]))
+        if ruta == "/api/video/pendientes":
+            return self._json(videos_pendientes(uid))
+        if ruta.startswith("/convertido/"):
+            nombre = os.path.basename(ruta)
+            f = os.path.realpath(os.path.join(DATOS, "video", nombre))
+            if f.startswith(os.path.realpath(os.path.join(DATOS, "video")) + os.sep) and os.path.isfile(f):
+                return self._fichero(f)
+            return self._json({"error": "no encontrado"}, 404)
         if ruta == "/api/karaoke/jugadores":
             ultimo = {f["jugador"]: f["f"] for f in db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador", (uid,))}
             for d in jsonl_leer(uid):                      # también los jugadores de la app de Android
                 ultimo[d["player"]] = max(ultimo.get(d["player"], 0), d.get("time", 0) / 1000)
             return self._json({"jugadores": [n for n, _ in sorted(ultimo.items(), key=lambda x: -x[1])][:30]})
+        if ruta == "/api/cola":
+            pend = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha FROM cola_edicion WHERE usuario_id=? AND estado='pendiente' ORDER BY fecha", (uid,))
+            hechas = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha,resuelta FROM cola_edicion WHERE usuario_id=? AND estado='hecha' ORDER BY resuelta DESC LIMIT 10", (uid,))
+            return self._json({"pendientes": [dict(p) for p in pend], "hechas": [dict(h) for h in hechas]})
+        if ruta == "/api/karaoke/historial":
+            c = q.get("c", [""])[0]
+            filas = sorted((p for p in puntuaciones_todas(uid) if p["cancion"] == c), key=lambda f: (-f["puntos"], -f["fecha"]))
+            return self._json({"mejores": filas[:10], "veces": len(filas)})
+        if ruta == "/api/karaoke/puntos":
+            periodo = q.get("p", ["todo"])[0]
+            ahora = time.time()
+            desde = {"hoy": ahora - 86400, "semana": ahora - 7 * 86400, "mes": ahora - 30 * 86400}.get(periodo, 0)
+            filas = [p for p in puntuaciones_todas(uid) if p["fecha"] >= desde]
+            por = {}
+            for p in filas:
+                j = por.setdefault(p["jugador"], {"nombre": p["jugador"], "veces": 0, "suma": 0, "mejor": None, "ultima": 0, "canciones": {}})
+                j["veces"] += 1; j["suma"] += p["puntos"]; j["ultima"] = max(j["ultima"], p["fecha"])
+                if j["mejor"] is None or p["puntos"] > j["mejor"]["puntos"]:
+                    j["mejor"] = {"puntos": p["puntos"], "titulo": p["titulo"], "cancion": p["cancion"], "fecha": p["fecha"]}
+                m = j["canciones"].get(p["cancion"])
+                if m is None or p["puntos"] > m["puntos"]:
+                    j["canciones"][p["cancion"]] = {"titulo": p["titulo"], "puntos": p["puntos"], "fecha": p["fecha"]}
+            jugadores = []
+            for j in por.values():
+                j["media"] = round(j["suma"] / j["veces"])
+                j["distintas"] = len(j["canciones"])
+                j["mejores"] = sorted(({"cancion": k, **v} for k, v in j["canciones"].items()), key=lambda x: -x["puntos"])[:5]
+                del j["canciones"], j["suma"]
+                jugadores.append(j)
+            jugadores.sort(key=lambda j: (-j["media"], -j["veces"]))
+            top = sorted(filas, key=lambda p: -p["puntos"])[:10]
+            return self._json({"jugadores": jugadores, "top": top, "total": len(filas)})
         if ruta == "/api/cola":
             pend = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha FROM cola_edicion WHERE usuario_id=? AND estado='pendiente' ORDER BY fecha", (uid,))
             hechas = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha,resuelta FROM cola_edicion WHERE usuario_id=? AND estado='hecha' ORDER BY resuelta DESC LIMIT 10", (uid,))
@@ -517,6 +658,14 @@ class Manejador(BaseHTTPRequestHandler):
             if nuevo.get("modelo") not in (None, "", "tiny", "base", "small", "medium", "large-v3"):
                 raise ValueError("Modelo no válido")
             return self._json({"ajustes": db.ajustes_set(uid, nuevo)})
+        if ruta == "/api/video/biblioteca":
+            aj = db.ajustes_get(uid)
+            if not (aj["remoto"] and aj["descargas"]):
+                raise ValueError("Activa antes «Usar el PC» en Ajustes (la conversión de toda la biblioteca se hace allí).")
+            ya = db.uno("SELECT id FROM trabajos WHERE usuario_id=? AND tipo='video_pc' AND estado IN ('en cola','en curso') AND datos NOT LIKE '%\"cancion\"%'", (uid,))
+            if ya:
+                raise ValueError("Ya hay una conversión de la biblioteca en marcha.")
+            return self._json({"id": trabajos.encolar(uid, "video_pc", "Preparar los vídeos antiguos de toda la biblioteca (en el PC)", {})})
         if ruta == "/api/cola/marcar":
             if not carpeta_segura(uid, d["c"]):
                 raise ValueError("canción no encontrada")
@@ -543,7 +692,7 @@ class Manejador(BaseHTTPRequestHandler):
                              int(j.get("puntos", 0)), int(j.get("notas", 0)), int(j.get("doradas", 0)), int(j.get("frases", 0)), int(j.get("precision", 0)),
                              str(d.get("dificultad", ""))[:20], str(d.get("voces", ""))[:20]))
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
-            compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif)
+            compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
         if ruta == "/api/favorita":
             if not carpeta_segura(uid, d["c"]):

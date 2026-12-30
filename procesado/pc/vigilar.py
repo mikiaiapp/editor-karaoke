@@ -70,7 +70,8 @@ def latido(carpeta):
 
 def atender(tools, news, here, base, python, env, note):
     """Trabajos que deja la aplicación web en Nuevas\\herramientas\\trabajos: <id>.pedido.json → progreso en <id>.progreso y resultado
-    en <id>.resultado.json (o <id>.error). Hoy: reconocer de nuevo un tramo de una canción (tramo.py, con la gráfica de este equipo)."""
+    en <id>.resultado.json (o <id>.error). Tipos: «tramo» (reconocer de nuevo un tramo, con la gráfica de este equipo; uno a uno) y
+    «video»/«videos» (preparar vídeos para el navegador; en un hilo aparte para no frenar la extracción de canciones)."""
     import json
     carpeta = tools / "trabajos"
     try:
@@ -85,39 +86,56 @@ def atender(tools, news, here, base, python, env, note):
         try:
             d = json.loads(pedido.read_text(encoding="utf-8"))
             (carpeta / f"{ident}.recibido").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+        except Exception as error:
+            note(f"pedido {ident}: ERROR {error}")
+            continue
+        tipo = d.get("tipo", "tramo")
+        if tipo in ("video", "videos"):
+            threading.Thread(target=ejecutar_pedido, args=(carpeta, ident, d, tipo, news, here, base, python, env, note), daemon=True).start()
+        else:
+            ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note)
+        hecho = True
+    return hecho
+
+
+def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note):
+    try:
+        salida = carpeta / f"{ident}.resultado.tmp"
+        if tipo in ("video", "videos"):                # preparar vídeos para el navegador (AVI antiguos → mp4 H.264), con la GPU de este equipo
+            cmd = [str(python), str(here / "videos.py"), "--raiz", str(news.parent), "--salida", str(salida)]
+            if d.get("carpetas"):
+                cmd += ["--carpetas", *[c for c in d["carpetas"] if c == Path(c).name]]
+        else:
             cancion = news.parent / d["cancion"]
             if d["cancion"] != Path(d["cancion"]).name or not cancion.is_dir():
                 raise RuntimeError(f"no encuentro la canción «{d['cancion']}» en {news.parent}")
-            salida = carpeta / f"{ident}.resultado.tmp"
             cmd = [str(python), str(here / "tramo.py"), "--cancion", str(cancion), "--ini", str(d["ini"]), "--fin", str(d["fin"]),
                    "--local", str(base), "--salida", str(salida), "--idioma", d.get("idioma") or "es", "--calidad", d.get("calidad") or "normal"]
             if d.get("modelo"):
                 cmd += ["--modelo", d["modelo"]]
-            note(f"tramo {ident}: {d['cancion']} {d['ini']}-{d['fin']} s")
-            p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            ultimas = []
-            for linea in p.stdout:
-                linea = linea.rstrip()
-                if linea.startswith("##PROGRESO "):
-                    (carpeta / f"{ident}.progreso").write_text(linea[11:], encoding="utf-8")
-                elif linea.strip():
-                    ultimas = (ultimas + [linea])[-4:]
-                if (carpeta / f"{ident}.cancelar").exists():
-                    p.terminate()
-            codigo = p.wait()
-            if codigo == 0 and salida.exists():
-                salida.replace(carpeta / f"{ident}.resultado.json")
-            else:
-                raise RuntimeError(" | ".join(ultimas)[-400:] or f"tramo.py terminó con código {codigo}")
-        except Exception as error:                       # el fallo se cuenta a la aplicación y el vigilante sigue
-            note(f"tramo {ident}: ERROR {error}")
-            try:
-                (carpeta / f"{ident}.error").write_text(str(error)[:500], encoding="utf-8")
-            except OSError:
-                pass
-        hecho = True
-    return hecho
+        note(f"{tipo} {ident}: " + (f"{d['cancion']} {d['ini']}-{d['fin']} s" if tipo == "tramo" else f"{len(d.get('carpetas') or []) or 'toda la biblioteca'}"))
+        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ultimas = []
+        for linea in p.stdout:
+            linea = linea.rstrip()
+            if linea.startswith("##PROGRESO "):
+                (carpeta / f"{ident}.progreso").write_text(linea[11:], encoding="utf-8")
+            elif linea.strip():
+                ultimas = (ultimas + [linea])[-4:]
+            if (carpeta / f"{ident}.cancelar").exists():
+                p.terminate()
+        codigo = p.wait()
+        if codigo == 0 and salida.exists():
+            salida.replace(carpeta / f"{ident}.resultado.json")
+        else:
+            raise RuntimeError(" | ".join(ultimas)[-400:] or f"el programa terminó con código {codigo}")
+    except Exception as error:                       # el fallo se cuenta a la aplicación y el vigilante sigue
+        note(f"{tipo} {ident}: ERROR {error}")
+        try:
+            (carpeta / f"{ident}.error").write_text(str(error)[:500], encoding="utf-8")
+        except OSError:
+            pass
 
 
 def main():

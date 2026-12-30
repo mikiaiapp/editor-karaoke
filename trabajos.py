@@ -120,6 +120,23 @@ def _ejecutar(cmd, tid, env=None, filtro=None):
 
 
 # ---------- Tipos de trabajo ----------
+def _asegurar_h264(ruta, tid):
+    """Los vídeos descargados deben poder reproducirse en el navegador: mp4 con vídeo H.264. Si no lo es (VP9/AV1/HEVC…), se recodifica."""
+    ff = herramientas.ffmpeg()
+    salida = subprocess.run([ff, "-i", ruta], capture_output=True, text=True, errors="replace").stderr
+    m = re.search(r"Video: (\w+)", salida)
+    if not m or m.group(1).lower() == "h264":
+        return False
+    _log(tid, "recodificando a H.264 para que el navegador lo reproduzca: " + os.path.basename(ruta))
+    tmp = ruta + ".h264.mp4"
+    r = subprocess.run([ff, "-y", "-v", "error", "-i", ruta, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(tmp):
+        return False
+    os.replace(tmp, ruta)
+    return True
+
+
 def _descarga(t):
     import yt_dlp
     uid, d = t["usuario_id"], t["datos"]
@@ -143,7 +160,8 @@ def _descarga(t):
     if modo == "audio":
         base.update({"format": "bestaudio/best", "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]})
     else:
-        base.update({"format": "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b", "merge_output_format": "mp4"})
+        base.update({"format": "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
+                     "format_sort": ["res:1080", "vcodec:h264", "acodec:aac"], "merge_output_format": "mp4"})
     hechos, ficheros, avisos = 0, [], []
     for i, e in enumerate(entradas):
         if t["id"] in _cancelar:
@@ -162,6 +180,8 @@ def _descarga(t):
         hechos += 1
         fichero = os.path.join(carpeta, nombre + (".mp3" if modo == "audio" else ".mp4"))
         if os.path.exists(fichero):
+            if modo == "video":
+                _asegurar_h264(fichero, t["id"])
             ficheros.append(os.path.basename(fichero))
         if vid in items:
             try:
@@ -199,15 +219,12 @@ def _procesar(t):
     return "%d canción(es) creada(s): %s" % (len(carpetas), ", ".join(carpetas))
 
 
-def _tramo_remoto(t, aj):
-    """Deja el pedido en <descargas>/herramientas/trabajos para que lo recoja el vigilante del PC (con su tarjeta gráfica) y espera el resultado.
+def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
+    """Deja un pedido en <descargas>/herramientas/trabajos para que lo recoja el vigilante del PC (con su tarjeta gráfica) y espera el resultado.
     Protocolo: <id>.pedido.json → el PC escribe <id>.recibido, <id>.progreso («porcentaje|fase|texto») y <id>.resultado.json o <id>.error."""
-    d = t["datos"]
     carpeta = os.path.join(aj["descargas"], "herramientas", "trabajos")
     os.makedirs(carpeta, exist_ok=True)
     ident = "%d-%d" % (int(time.time()), t["id"])
-    pedido = {"cancion": d["cancion"], "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
-              "calidad": d.get("calidad") or "normal"}
     ruta = lambda ext: os.path.join(carpeta, ident + ext)
     with open(ruta(".pedido.tmp"), "w", encoding="utf-8") as f:
         json.dump(pedido, f)
@@ -223,19 +240,20 @@ def _tramo_remoto(t, aj):
             if os.path.exists(ruta(".error")):
                 raise RuntimeError("el PC ha fallado: " + open(ruta(".error"), encoding="utf-8").read())
             if os.path.exists(ruta(".resultado.json")):
-                res = json.load(open(ruta(".resultado.json"), encoding="utf-8"))
-                db.trabajo_set(t["id"], datos=dict(d, resultado=res))
-                return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
+                return json.load(open(ruta(".resultado.json"), encoding="utf-8"))
             if not recibido and os.path.exists(ruta(".recibido")):
                 recibido = True
-            if not recibido and time.time() - inicio > 180:
-                raise RuntimeError("El PC no ha recogido el trabajo en 3 minutos (¿está apagado o el vigilante parado?). Desactiva «Reconocer en el PC» en Ajustes o enciéndelo.")
-            if time.time() - inicio > 4 * 3600:
-                raise RuntimeError("El PC tarda demasiado (más de 4 horas).")
+            if not recibido and time.time() - inicio > maximo_sin_recoger:
+                raise RuntimeError("El PC no ha recogido el trabajo a tiempo (¿está apagado o el vigilante parado?). Desactiva «Usar el PC» en Ajustes o enciéndelo.")
+            if time.time() - inicio > 12 * 3600:
+                raise RuntimeError("El PC tarda demasiado (más de 12 horas).")
             try:
                 p = open(ruta(".progreso"), encoding="utf-8").read().strip()
             except OSError:
                 p = ""
+            if not recibido and not p and not _pc_activo(aj) and p != ultimo:
+                ultimo = "esperando"
+                _log(t["id"], "5|cortar|esperando al PC (apagado o sin el vigilante): lo hará en cuanto esté activo")
             if p and p != ultimo:
                 ultimo = p
                 m = re.match(r"^(\d+\|\w+\|)(.*)$", p)
@@ -246,6 +264,24 @@ def _tramo_remoto(t, aj):
                 os.remove(ruta(ext))
             except OSError:
                 pass
+
+
+def _tramo_remoto(t, aj):
+    d = t["datos"]
+    pedido = {"cancion": d["cancion"], "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
+              "calidad": d.get("calidad") or "normal"}
+    res = _pedido_remoto(t, aj, pedido, 180)
+    db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+    return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
+
+
+def _video_pc(t):
+    """Prepara en el PC el vídeo de una canción («video») o de toda la biblioteca («videos») para que lo reproduzca el navegador."""
+    d, aj = t["datos"], db.ajustes_get(t["usuario_id"])
+    pedido = {"tipo": "video", "carpetas": [d["cancion"]]} if d.get("cancion") else {"tipo": "videos"}
+    res = _pedido_remoto(t, aj, pedido, 12 * 3600)       # si el PC está apagado, el pedido espera a que se encienda
+    db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+    return "%d vídeos preparados en el PC%s" % (res.get("convertidos", 0), (" (%d con error)" % len(res["fallidos"])) if res.get("fallidos") else "")
 
 
 def _pc_activo(aj):
@@ -425,12 +461,48 @@ def _recorte(t):
     return "Recortada: se quitaron %d frases y quedan %d%s. Copia de los originales en la carpeta de copias." % (quitadas, len(modelo["lineas"]), extra)
 
 
+def _video(t):
+    """Convierte un vídeo que el navegador no reproduce (AVI con Xvid/DivX, FLV, MPEG…) a mp4 H.264 de como mucho 720 p y lo guarda en caché."""
+    d = t["datos"]
+    origen, destino = d["origen"], d["destino"]
+    if os.path.isfile(destino):
+        return "El vídeo ya estaba preparado"
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    ff = herramientas.ffmpeg()
+    tmp = destino + ".tmp.mp4"
+    total = _duracion(ff, origen)
+    cmd = [ff, "-y", "-v", "error", "-i", origen, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25",
+           "-vf", "scale=-2:'min(720,ih)'", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", tmp]
+    codigo, err = _ffmpeg_con_progreso(cmd, t["id"], total, "convirtiendo el vídeo")
+    if t["id"] in _cancelar:
+        raise RuntimeError("Cancelado")
+    if codigo != 0 or not os.path.exists(tmp):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise RuntimeError("ffmpeg no ha podido convertir el vídeo: " + err)
+    os.replace(tmp, destino)
+    return "Vídeo preparado"
+
+
 def _instalar(t):
     herramientas.instalar(lambda x: _log(t["id"], x), lambda: t["id"] in _cancelar)
     return "Herramientas instaladas"
 
 
-TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "recorte": _recorte, "instalar": _instalar}
+TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "recorte": _recorte, "video": _video, "video_pc": _video_pc, "instalar": _instalar}
+REMOTOS = {"video_pc"}                 # esperan al PC en su propio hilo: no ocupan el trabajador (que sigue con descargas, recortes…)
+
+
+def _correr(t):
+    try:
+        msg = TIPOS[t["tipo"]](t)
+        db.trabajo_set(t["id"], estado="cancelado" if t["id"] in _cancelar else "hecho", progreso=msg)
+    except Exception as e:
+        sys.stderr.write("trabajo %s: %s %s\n" % (t["id"], type(e).__name__, e))
+        db.trabajo_set(t["id"], estado="error", progreso=str(e)[:300] or type(e).__name__)
+    _cancelar.discard(t["id"])
 
 
 def _bucle():
@@ -442,13 +514,10 @@ def _bucle():
             continue
         t = db.trabajo_get(fila["id"])
         db.trabajo_set(t["id"], estado="en curso", progreso="empezando…")
-        try:
-            msg = TIPOS[t["tipo"]](t)
-            db.trabajo_set(t["id"], estado="cancelado" if t["id"] in _cancelar else "hecho", progreso=msg)
-        except Exception as e:
-            sys.stderr.write("trabajo %s: %s %s\n" % (t["id"], type(e).__name__, e))
-            db.trabajo_set(t["id"], estado="error", progreso=str(e)[:300] or type(e).__name__)
-        _cancelar.discard(t["id"])
+        if t["tipo"] in REMOTOS:
+            threading.Thread(target=_correr, args=(t,), daemon=True).start()
+        else:
+            _correr(t)
 
 
 def iniciar():

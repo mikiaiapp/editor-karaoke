@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2a0a52">
-<title>UltraStar Editor Karaoke</title>
+<title>UltraStar Miki</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/iconos/favicon-32.png">
 <link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -18,7 +18,7 @@
 <!-- ===== Acceso ===== -->
 <div id="auth" hidden>
   <form id="auth-form" class="tarjeta">
-    <div class="logo grande">🎤 <span>UltraStar</span> <b>Editor Karaoke</b></div>
+    <div class="logo grande">🎤 <span>UltraStar</span> <b>Miki</b></div>
     <p id="auth-msg" class="msg"></p>
     <div id="pk-bloque">
       <button type="button" id="pk-entrar" class="gran pk-btn" disabled>🔐 Entrar con Face ID / huella</button>
@@ -35,15 +35,20 @@
 <!-- ===== Aplicación ===== -->
 <div id="app" hidden>
   <header id="barra-sup">
-    <div class="logo" title="UltraStar Editor Karaoke">🎤 <span>UltraStar</span></div>
+    <button class="logo" id="logo-inicio" type="button" title="Ir al inicio">🎤 <span>UltraStar Miki</span></button>
+    <div class="desplegable" id="desc-caja">
+      <button id="desc-menu" type="button" aria-haspopup="true" aria-expanded="false" title="Descargas de YouTube y trabajos">⬇️ <span>Descargas</span> <i id="n-trabajos" class="insignia" hidden></i> ▾</button>
+      <div class="desc-panel" id="desc-panel" hidden>
+        <button type="button" data-ir="descargas">▶️ Bajar de YouTube</button>
+        <button type="button" data-ir="descargas">📋 Trabajos y cola</button>
+      </div>
+    </div>
     <div class="selector-modo" role="group" aria-label="Modo">
       <button id="modo-karaoke" data-modo="karaoke" title="Cantar: elegir una canción y puntuar con el micrófono">🎤 <span>Karaoke</span></button>
       <button id="modo-editor" data-modo="editor" title="Editar canciones: letra, voces, recortes y descargas">✏️ <span>Editor</span></button>
     </div>
     <nav>
-      <button data-vista="inicio" class="activa">🏠 <span>Inicio</span></button>
-      <button data-vista="canciones">🎵 <span>Canciones</span></button>
-      <button data-vista="descargas">⬇️ <span>Descargas</span> <i id="n-trabajos" class="insignia" hidden></i></button>
+      <button data-vista="puntos">🏆 <span>Puntos</span></button>
       <button data-vista="ajustes">⚙️ <span>Ajustes</span></button>
     </nav>
     <span class="espacio"></span>
@@ -59,6 +64,7 @@
     <div class="inicio-botones">
       <button class="inicio-gran" id="ini-karaoke"><span class="ini-ico">🎤</span><b>Karaoke</b><small>Elige una canción y canta con el micrófono: letra sílaba a sílaba, puntos y ranking. Un cantante o dúo, en el PC, iPad o iPhone.</small></button>
       <button class="inicio-gran" id="ini-editor"><span class="ini-ico">✏️</span><b>Editor</b><span id="ini-cola" class="ini-cola" hidden></span><small>Crea y corrige canciones UltraStar: letra, dúos, recortes, tramos sin letra y descargas de YouTube.</small></button>
+      <button class="inicio-gran" id="ini-descargas"><span class="ini-ico">⬇️</span><b>Descargas</b><small>Baja vídeos o listas de YouTube y mira el estado de los trabajos en curso.</small></button>
     </div>
   </div>
 
@@ -163,6 +169,17 @@
     </div>
   </div>
 
+  <!-- Puntos -->
+  <div id="vista-puntos" class="vista pagina" hidden>
+    <h2>🏆 Puntos</h2>
+    <p class="nota">Suma lo cantado en esta web y en la app de karaoke de Android (la versión corta de Android no cuenta).</p>
+    <div class="chips" id="pt-periodo"><button data-p="hoy">Hoy</button><button data-p="semana">Esta semana</button><button data-p="mes">Este mes</button><button data-p="todo" class="sel">Siempre</button></div>
+    <div id="pt-total" class="estado"></div>
+    <div id="pt-jugadores"></div>
+    <h2 class="sec">🥇 Mejores puntuaciones</h2>
+    <ol id="pt-top" class="pt-top"></ol>
+  </div>
+
   <!-- Descargas -->
   <div id="vista-descargas" class="vista pagina" hidden>
     <section class="caja">
@@ -201,7 +218,8 @@
       <label class="check"><input type="checkbox" id="a-procesar"><span class="sw"></span> Convertir en canciones UltraStar, en este equipo, los vídeos que descargue</label>
       <div class="fila"><label>🌍 Idioma <select id="a-idioma"><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="pt">Portugués</option><option value="ca">Catalán</option><option value="de">Alemán</option><option value="auto">Detectar</option></select></label>
         <label>🧠 Modelo <select id="a-modelo"><option value="">Automático</option><option value="small">Pequeño (rápido)</option><option value="medium">Medio</option><option value="large-v3">Grande (necesita GPU)</option></select></label></div>
-      <label class="check" title="Para «Reconocer de nuevo un tramo»: el trabajo se deja en la carpeta de descargas y lo recoge el vigilante de un PC con tarjeta gráfica (el mismo que convierte los vídeos). Si el PC no responde, se hace en este servidor."><input type="checkbox" id="a-remoto"><span class="sw"></span> 🖥️ Reconocer los tramos en el PC (más rápido, con su tarjeta gráfica)</label>
+      <label class="check" title="Para «Reconocer de nuevo un tramo»: el trabajo se deja en la carpeta de descargas y lo recoge el vigilante de un PC con tarjeta gráfica (el mismo que convierte los vídeos). Si el PC no responde, se hace en este servidor."><input type="checkbox" id="a-remoto"><span class="sw"></span> 🖥️ Usar el PC para el trabajo pesado: reconocer tramos y preparar vídeos (más rápido, con su tarjeta gráfica)</label>
+      <div class="fila" id="v-bloque"><strong>🎞️ Vídeos para el navegador:</strong> <span id="v-estado" class="chip"></span> <button id="v-convertir" title="Prepara en el PC los vídeos antiguos (AVI…) que el navegador no reproduce; el original no se toca">▶ Prepararlos todos en el PC</button></div>
       <div class="fila"><strong>🧰 Herramientas:</strong> <span id="h-estado" class="chip"></span> <button id="h-instalar" hidden>⬇️ Instalar herramientas</button></div>
       <details class="info"><summary>ℹ️ Qué es esto</summary>
         <ul>
@@ -277,8 +295,13 @@
           <div class="kp-sel"><select id="kp-u2"></select><button id="kp-mas2" title="Añadir un jugador nuevo">➕ Nuevo</button></div></div>
       </div>
       <p id="kp-mic-msg" class="nota"></p>
+      <p id="kp-video-msg" class="nota"></p>
       <p id="kp-record" class="nota"></p>
       <details class="info" id="kp-opciones"><summary>⚙️ Opciones (sonido, micrófono, retardo y dificultad)</summary>
+        <div class="kp-bloque" id="kp-largo-fila" hidden><b>⏳ Duración</b>
+          <div class="conmuta" id="kp-largo"><button data-v="completa" class="sel">Canción completa</button><button data-v="corta">Versión corta (~2 min)</button></div></div>
+        <div class="kp-bloque"><b>🔤 Letra</b>
+          <select id="kp-letra"><option value="completa">Completa</option><option value="huecos">Con huecos (se oculta una sílaba de cada dos)</option><option value="oculta">Oculta (aparece al cantarla)</option></select></div>
         <div class="kp-bloque"><b>🔊 Sonido</b>
           <div class="conmuta" id="kp-version"><button data-v="original" class="sel">🎵 Voz original</button><button data-v="mia">🎙️ Solo música (canto yo)</button></div></div>
         <div class="kp-bloque"><b>🎤 Micrófono</b>
@@ -298,9 +321,16 @@
   <audio id="kj-audio" preload="auto"></audio>
   <canvas id="kj-lienzo"></canvas>
   <button id="kj-pausa" title="Pausa (Espacio)">⏸</button>
+  <button id="kj-saltar" hidden title="Saltar la introducción o el instrumental (flecha derecha)">⏭ Saltar</button>
+  <div id="kj-toast" class="toast" hidden></div>
   <div id="kj-menu" hidden>
     <div class="ventana pequena"><div class="ventana-cab"><strong>⏸ Pausa</strong></div>
-      <div class="kj-menu-botones"><button id="kj-seguir" class="principal gran">▶ Seguir</button><button id="kj-reiniciar">↺ Empezar de nuevo</button><button id="kj-salir">⏹ Terminar y salir</button></div></div>
+      <div class="kj-menu-botones"><button id="kj-seguir" class="principal gran">▶ Seguir</button><button id="kj-reiniciar">↺ Empezar de nuevo</button>
+        <button id="kj-voz">🎙️ Quitar la voz original</button>
+        <label class="kj-vol">🔊 Música <input id="kj-vol" type="range" min="0" max="100" value="100"></label>
+        <div class="kj-des">⏱ Desfase de la letra <button id="kj-des-menos">−</button><b id="kj-des-val">0 ms</b><button id="kj-des-mas">+</button></div>
+        <p class="nota">Teclas: ↑ ↓ ajustan el desfase · → salta intros e instrumentales · Espacio pausa</p>
+        <button id="kj-salir">⏹ Terminar y salir</button></div></div>
   </div>
   <div id="kj-final" hidden>
     <canvas id="kj-confeti"></canvas>
