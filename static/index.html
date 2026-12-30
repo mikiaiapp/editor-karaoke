@@ -87,7 +87,7 @@
     <div id="mapa-caja" data-no-ptr>
       <div class="mapa-tit">🗺️ Mapa de la canción <small>cada barra es una frase; arrastra la barra blanca para moverte; los huecos sin letra salen en rojo (clic para reconocer ese tramo)</small></div>
       <svg id="mapa" viewBox="0 0 1000 46" preserveAspectRatio="none"></svg>
-      <div class="leyenda"><i class="v1"></i>Voz 1 <i class="v2"></i>Voz 2 <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
+      <div class="leyenda"><i class="v1"></i><span id="lg1">Voz 1</span> <i class="v2"></i><span id="lg2">Voz 2</span> <i class="v3"></i>Ambos <i class="hueco"></i>Hueco sin letra</div>
     </div>
     </div>
     <div id="barra">
@@ -120,7 +120,7 @@
       <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
       <div id="seleccion" hidden>
         <span id="nsel"></span>
-        <button data-voz="1" class="v1">Voz 1</button><button data-voz="2" class="v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
+        <button data-voz="1" class="v1" id="sel-v1">Voz 1</button><button data-voz="2" class="v2" id="sel-v2">Voz 2</button><button data-voz="3" class="v3">Ambos</button>
       </div>
       <div id="cab-letra">
         <label class="check" title="Activa las dos voces: aparecen los botones 1 · 2 · ⇄ en cada frase y la canción se guarda con dos cantantes"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Dúo</label>

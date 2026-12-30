@@ -249,11 +249,12 @@ function pintarLineas() {
     li.dataset.i = i;
     const num = el("span", {className: "num", textContent: i + 1, title: "Seleccionar (Mayús = rango)"});
     num.onclick = (ev) => seleccionar(i, ev.shiftKey);
-    const rel = el("button", {className: "reloj", textContent: "▶ " + reloj(t0(l)), title: "Ir a esta frase"});
-    rel.onclick = () => irA(t0(l));
+    const rel = el("button", {className: "reloj", title: "Reproducir desde esta frase / pausar"});
+    rel.dataset.t = reloj(t0(l)); rel.textContent = "▶ " + rel.dataset.t;
+    rel.onclick = () => { const v = $("video"); if (S.activa === i) { v.paused ? v.play() : v.pause(); } else irA(t0(l)); };
     const voces = el("span", {className: "voces"});
     [["1", "Voz 1"], ["2", "Voz 2"], ["3", "Ambos"]].forEach(([v, n]) => {
-      const b = el("button", {className: "b" + v + (l.voz == v ? " on" : ""), textContent: v == "3" ? "⇄" : v, title: n});
+      const b = el("button", {className: "b" + v + (l.voz == v ? " on" : ""), textContent: v == "3" ? "⇄" : v, title: nombreVoz(+v)});
       b.onclick = () => asignar([i], +v);
       voces.append(b);
     });
@@ -266,6 +267,20 @@ function pintarLineas() {
   S.sel.forEach((i) => ol.children[i] && ol.children[i].classList.add("sel"));
   marcarActiva(S.activa, true);
   pintarMapa();
+  actualizarNombresVoces();
+}
+function nombreVoz(v) {
+  const n = (k) => ((S.modelo && S.modelo.cantantes && S.modelo.cantantes[k - 1]) || $("cant" + k).value.trim() || "Voz " + k);
+  return v === 3 ? "Ambos (" + n(1) + " y " + n(2) + ")" : n(v);
+}
+function actualizarNombresVoces() {
+  document.querySelectorAll("#lineas .voces button").forEach((b) => { b.title = nombreVoz(b.className.includes("b3") ? 3 : b.className.includes("b2") ? 2 : 1); });
+  $("lg1").textContent = nombreVoz(1); $("lg2").textContent = nombreVoz(2);
+  $("sel-v1").textContent = nombreVoz(1); $("sel-v2").textContent = nombreVoz(2);
+}
+function refrescarBotonesPlay() {
+  const sonando = !$("video").paused;
+  [...$("lineas").children].forEach((li, i) => { const b = li.querySelector(".reloj"); if (b) b.textContent = ((sonando && i === S.activa) ? "⏸ " : "▶ ") + b.dataset.t; });
 }
 function filaVoz(i) {
   const li = $("lineas").children[i];
@@ -347,6 +362,7 @@ function marcarActiva(idx, forzar) {
   const ant = ol.children[S.activa];
   if (ant) ant.classList.remove("activa");
   S.activa = idx;
+  refrescarBotonesPlay();
   const li = ol.children[idx];
   if (li) {
     li.classList.add("activa");
@@ -518,6 +534,9 @@ $("esduo").onchange = () => {
 ["cant1", "cant2"].forEach((id) => { $(id).onchange = () => { antesDeCambiar(); S.modelo.cantantes = [$("cant1").value.trim() || "Voz 1", $("cant2").value.trim() || "Voz 2"]; }; });
 $("velocidad").onchange = () => { $("video").playbackRate = parseFloat($("velocidad").value); };
 $("video").onratechange = () => { $("velocidad").value = String($("video").playbackRate); };
+$("video").addEventListener("play", refrescarBotonesPlay);
+$("video").addEventListener("pause", refrescarBotonesPlay);
+["cant1", "cant2"].forEach((id) => $(id).addEventListener("input", actualizarNombresVoces));
 $("guardar").onclick = guardar;
 $("deshacer").onclick = deshacer;
 window.addEventListener("beforeunload", (e) => { if (S.sucio) { e.preventDefault(); e.returnValue = ""; } });
