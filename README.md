@@ -7,6 +7,8 @@ Pensada para uso doméstico: un servidor pequeño (un NAS, un mini-PC, una Raspb
 ## ✨ Qué puedes hacer
 | | |
 |---|---|
+| 🎤 **Karaoke en el navegador** | Elige una canción, asigna un jugador a cada micrófono (dos si es un dúo) y canta: letra sílaba a sílaba, barras de tono, puntos como en la app de Android (9000 por notas, con las doradas dobles, y 1000 por frases) y pantalla final con récord y confeti. Funciona en PC (con dos micros USB, uno por canal) y en iPhone/iPad (un micro por dispositivo). **Necesita HTTPS** para usar el micrófono. |
+| 📝 **Cola de edición** | Desde la pantalla final del karaoke se puede marcar una canción «A editar»; el editor guarda la cola, avisa con una campana y un aviso (y, si lo permites, con una notificación del navegador) y la marca como hecha cuando se arregla. |
 | 🎵 **Biblioteca** | Selector de canciones con cuadrícula de carátulas: búsqueda por artista, título, género, idioma o año; orden por artista o título; vista de artistas; abecedario; novedades (último día, semana o mes); listas (favoritas ★, Navidad, infantiles, décadas) y estadísticas. |
 | ✏️ **Corregir la letra** | Edita cada frase como texto normal mientras suena el vídeo; la app reparte las sílabas sobre las notas. |
 | 👥 **Dúos** | Marca qué voz canta cada frase (a mano, por selección o en vivo con las teclas 1 · 2 · 3) y pon el nombre de cada cantante. |
@@ -83,6 +85,7 @@ Necesitas Python 3.11+ y `ffmpeg`: `pip install -r requirements.txt` y después
 ## ✅ Pruebas
 - `python3 tests/test_ultrastar.py`: lectura y escritura del formato y reparto de sílabas.
 - `node tests/prueba_passkeys.mjs` (con la app en marcha y un usuario verificado sin doble factor; variables en su cabecera, modo `AUTH_MODE=jsoncookie`): 23 comprobaciones de las claves de acceso con un autenticador simulado.
+- `node tests/prueba_karaoke.mjs`: detección de tono (YIN) y puntuación del modo karaoke sin navegador.
 - `python3 tests/test_app.py`: usuarios, doble factor, recuperación, ajustes, explorador de carpetas, canciones y guardado contra un servidor temporal (no envía correos).
 
 ## 🗺️ En el horizonte

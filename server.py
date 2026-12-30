@@ -273,6 +273,18 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(listar(uid))
         if ruta == "/api/passkeys":
             return self._json(passkeys.listar(uid))
+        if ruta == "/api/karaoke/jugadores":
+            filas = db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador ORDER BY f DESC LIMIT 30", (uid,))
+            return self._json({"jugadores": [f["jugador"] for f in filas]})
+        if ruta == "/api/cola":
+            pend = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha FROM cola_edicion WHERE usuario_id=? AND estado='pendiente' ORDER BY fecha", (uid,))
+            hechas = db.q("SELECT id,cancion,titulo,artista,marcada_por,nota,fecha,resuelta FROM cola_edicion WHERE usuario_id=? AND estado='hecha' ORDER BY resuelta DESC LIMIT 10", (uid,))
+            return self._json({"pendientes": [dict(p) for p in pend], "hechas": [dict(h) for h in hechas]})
+        if ruta == "/api/karaoke/historial":
+            c = q.get("c", [""])[0]
+            filas = db.q("SELECT fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces FROM puntuaciones WHERE usuario_id=? AND cancion=? ORDER BY puntos DESC, fecha DESC LIMIT 10", (uid, c))
+            veces = db.uno("SELECT COUNT(*) AS n FROM puntuaciones WHERE usuario_id=? AND cancion=?", (uid, c))["n"]
+            return self._json({"mejores": [dict(f) for f in filas], "veces": veces})
         if ruta == "/api/explorar":
             return self._json(explorar(q.get("ruta", [""])[0]))
         if ruta == "/api/cancion":
@@ -402,6 +414,32 @@ class Manejador(BaseHTTPRequestHandler):
             if nuevo.get("modelo") not in (None, "", "tiny", "base", "small", "medium", "large-v3"):
                 raise ValueError("Modelo no válido")
             return self._json({"ajustes": db.ajustes_set(uid, nuevo)})
+        if ruta == "/api/cola/marcar":
+            if not carpeta_segura(uid, d["c"]):
+                raise ValueError("canción no encontrada")
+            nota = str(d.get("nota", "")).strip()[:300]
+            quien = str(d.get("jugador", "")).strip()[:40] or "Un jugador"
+            ya = db.uno("SELECT id, nota FROM cola_edicion WHERE usuario_id=? AND cancion=? AND estado='pendiente'", (uid, d["c"]))
+            if ya:                                    # ya estaba en la cola: se añade la nota nueva
+                if nota:
+                    db.ejecutar("UPDATE cola_edicion SET nota=?, fecha=? WHERE id=?", ((ya["nota"] + " · " if ya["nota"] else "") + quien + ": " + nota, time.time(), ya["id"]))
+                return self._json({"ok": True, "ya": True})
+            db.ejecutar("INSERT INTO cola_edicion(usuario_id,cancion,titulo,artista,marcada_por,nota,fecha) VALUES(?,?,?,?,?,?,?)",
+                        (uid, d["c"], str(d.get("titulo", ""))[:120], str(d.get("artista", ""))[:120], quien, (quien + ": " + nota) if nota else "", time.time()))
+            return self._json({"ok": True, "ya": False})
+        if ruta == "/api/cola/resolver":
+            db.ejecutar("UPDATE cola_edicion SET estado='hecha', resuelta=? WHERE id=? AND usuario_id=?", (time.time(), int(d["id"]), uid))
+            return self._json({"ok": True})
+        if ruta == "/api/karaoke/resultado":
+            if not carpeta_segura(uid, d["c"]):
+                raise ValueError("canción no encontrada")
+            ahora = time.time()
+            for j in d.get("jugadores", [])[:2]:
+                db.ejecutar("INSERT INTO puntuaciones(usuario_id,cancion,titulo,artista,fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (uid, d["c"], str(d.get("titulo", ""))[:120], str(d.get("artista", ""))[:120], ahora, str(j.get("nombre", ""))[:40] or "Jugador",
+                             int(j.get("puntos", 0)), int(j.get("notas", 0)), int(j.get("doradas", 0)), int(j.get("frases", 0)), int(j.get("precision", 0)),
+                             str(d.get("dificultad", ""))[:20], str(d.get("voces", ""))[:20]))
+            return self._json({"ok": True})
         if ruta == "/api/favorita":
             if not carpeta_segura(uid, d["c"]):
                 raise ValueError("canción no encontrada")

@@ -37,18 +37,30 @@
   <header id="barra-sup">
     <div class="logo">🎤 <span>UltraStar</span> <b>Editor Karaoke</b></div>
     <nav>
-      <button data-vista="canciones" class="activa">🎵 <span>Canciones</span></button>
+      <button data-vista="inicio" class="activa">🏠 <span>Inicio</span></button>
+      <button data-vista="canciones">🎵 <span>Canciones</span></button>
       <button data-vista="descargas">⬇️ <span>Descargas</span> <i id="n-trabajos" class="insignia" hidden></i></button>
       <button data-vista="ajustes">⚙️ <span>Ajustes</span></button>
     </nav>
     <span class="espacio"></span>
     <button id="azar" title="Una canción al azar">🎲</button>
+    <button id="campana" title="Canciones por editar" hidden>🔔 <i id="n-cola" class="insignia"></i></button>
     <span id="quien" title="Tu cuenta"></span>
     <button id="salir" title="Cerrar sesión">⏻</button>
   </header>
 
+  <!-- Inicio -->
+  <div id="vista-inicio" class="vista pagina" hidden>
+    <h1 class="inicio-tit">¿Qué quieres hacer?</h1>
+    <div class="inicio-botones">
+      <button class="inicio-gran" id="ini-karaoke"><span class="ini-ico">🎤</span><b>Karaoke</b><small>Elige una canción y canta con el micrófono: letra sílaba a sílaba, puntos y ranking. Un cantante o dúo, en el PC, iPad o iPhone.</small></button>
+      <button class="inicio-gran" id="ini-editor"><span class="ini-ico">✏️</span><b>Editor</b><span id="ini-cola" class="ini-cola" hidden></span><small>Crea y corrige canciones UltraStar: letra, dúos, recortes, tramos sin letra y descargas de YouTube.</small></button>
+    </div>
+  </div>
+
   <!-- Canciones -->
-  <div id="vista-canciones" class="vista pagina">
+  <div id="vista-canciones" class="vista pagina" hidden>
+    <div id="aviso-karaoke" class="aviso-modo" hidden>🎤 <b>Modo karaoke:</b> elige la canción que quieres cantar. <button id="ak-editor">Cambiar al editor</button></div>
     <div id="bienvenida" class="tarjeta-ancha" hidden>
       <div class="icono-grande">📁</div>
       <h2>Elige tus carpetas</h2>
@@ -82,6 +94,7 @@
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
     <div id="aviso" hidden></div>
+    <div id="aviso-cola" class="aviso-modo" hidden><span>📝 <b>Marcada para editar</b> <span id="ac-nota"></span></span> <button id="ac-listo">✔ Ya está arreglada: quitar de la cola</button></div>
     <div id="editor-cuerpo">
     <div id="col-izq">
     <div id="fijo">
@@ -234,6 +247,62 @@
   </div>
 </div>
 
+<!-- Cola de canciones por editar -->
+<div id="cola-modal" hidden>
+  <div class="ventana">
+    <div class="ventana-cab"><strong>📝 Canciones por editar</strong><button id="cola-cerrar">✖</button></div>
+    <div id="cola-lista"></div>
+    <div class="ventana-pie"><button id="cola-notif" title="Recibir avisos del navegador cuando alguien marque una canción">🔔 Activar avisos del navegador</button></div>
+  </div>
+</div>
+
+<!-- Karaoke: preparación -->
+<div id="kar-prep" hidden>
+  <div class="ventana kar-ventana">
+    <div class="ventana-cab"><strong id="kp-titulo">🎤 Preparar la canción</strong><button id="kp-cerrar">✖</button></div>
+    <div class="kp-cuerpo">
+      <div class="kp-cancion"><img id="kp-cover" alt="" hidden><div><div id="kp-nombre" class="kp-nombre"></div><div id="kp-artista" class="kp-artista"></div><div id="kp-info" class="nota"></div></div></div>
+      <div class="kp-micros">
+        <div class="kp-micro" id="kp-micro1"><div class="kp-micro-tit"><i class="punto v1"></i> <b>Micro 1</b> <span id="kp-voz1" class="nota"></span></div>
+          <select id="kp-u1"></select></div>
+        <div class="kp-micro" id="kp-micro2" hidden><div class="kp-micro-tit"><i class="punto v2"></i> <b>Micro 2</b> <span id="kp-voz2" class="nota"></span></div>
+          <select id="kp-u2"></select></div>
+      </div>
+      <p id="kp-mic-msg" class="nota"></p>
+      <p id="kp-record" class="nota"></p>
+      <details class="info" id="kp-opciones"><summary>⚙️ Opciones (sonido, micrófono, retardo y dificultad)</summary>
+        <div class="kp-bloque"><b>🔊 Sonido</b>
+          <div class="conmuta" id="kp-version"><button data-v="original" class="sel">🎵 Voz original</button><button data-v="mia">🎙️ Solo música (canto yo)</button></div></div>
+        <div class="kp-bloque"><b>🎤 Micrófono</b>
+          <div class="fila"><select id="kp-dispositivo" hidden></select></div>
+          <div id="kp-nivel" hidden><div class="kp-vu"><i id="kp-vu1"></i></div><div class="kp-vu" id="kp-vu2-caja"><i id="kp-vu2"></i></div></div>
+          <div class="fila"><label>⏱️ Retardo del micro (ms) <input id="kp-latencia" type="number" min="0" max="600" step="10" value="150" style="width:90px"></label>
+            <label>🎯 Dificultad <select id="kp-dificultad"><option value="2">Fácil</option><option value="1">Normal</option><option value="0">Difícil</option></select></label></div></div>
+      </details>
+    </div>
+    <div class="ventana-pie"><span class="espacio"></span><button id="kp-cantar" class="principal gran">▶ ¡A cantar!</button></div>
+  </div>
+</div>
+
+<!-- Karaoke: juego -->
+<div id="kar-juego" hidden>
+  <video id="kj-video" playsinline muted preload="auto"></video>
+  <audio id="kj-audio" preload="auto"></audio>
+  <canvas id="kj-lienzo"></canvas>
+  <button id="kj-pausa" title="Pausa (Espacio)">⏸</button>
+  <div id="kj-menu" hidden>
+    <div class="ventana pequena"><div class="ventana-cab"><strong>⏸ Pausa</strong></div>
+      <div class="kj-menu-botones"><button id="kj-seguir" class="principal gran">▶ Seguir</button><button id="kj-reiniciar">↺ Empezar de nuevo</button><button id="kj-salir">⏹ Terminar y salir</button></div></div>
+  </div>
+  <div id="kj-final" hidden>
+    <canvas id="kj-confeti"></canvas>
+    <div class="kj-final-caja"><h2 id="kj-final-tit">🏆 ¡Canción terminada!</h2><div id="kj-final-puntos"></div><div id="kj-final-record" class="nota"></div>
+      <div id="kj-edit-caja" class="kj-edit" hidden><input id="kj-edit-nota" placeholder="¿Qué falla? (opcional: letra, tiempos, voces…)"><button id="kj-edit-ok" class="principal">Marcar</button><button id="kj-edit-no">Cancelar</button></div>
+      <p id="kj-edit-msg" class="nota"></p>
+      <div class="kj-final-botones"><button id="kj-repetir" class="principal gran">↺ Repetir</button><button id="kj-editar" title="Avisa al editor: la letra o los tiempos de esta canción tienen errores">✏️ A editar</button><button id="kj-otra">🎵 Otra canción</button><button id="kj-fin-salir">🏠 Inicio</button></div></div>
+  </div>
+</div>
+
 <!-- Oferta de clave de acceso tras entrar -->
 <div id="pk-oferta" hidden>
   <div class="ventana pequena">
@@ -262,6 +331,7 @@
   </div>
 </div>
 <script src="app.js"></script>
+<script src="karaoke.js"></script>
 <script src="ptr.js"></script>
 </body>
 </html>

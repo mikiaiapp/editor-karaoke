@@ -326,3 +326,65 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
 @media (max-width:520px){.prog-paso{font-size:10.5px}.prog-paso b{font-size:18px}}
 .prog-vida{margin-top:6px;font-size:12.5px;color:var(--suave)}
 .prog-vida.baja{color:var(--ama)}
+
+/* ---- inicio ---- */
+.inicio-tit{text-align:center;margin:30px 0 22px;font-size:26px}
+.inicio-botones{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px;max-width:900px;margin:0 auto}
+.inicio-gran{display:flex;flex-direction:column;align-items:center;gap:10px;padding:34px 24px;border-radius:26px;background:linear-gradient(160deg,rgba(123,31,162,.7),rgba(216,27,96,.35));border:3px solid var(--borde);text-align:center;min-height:280px}
+.inicio-gran:hover,.inicio-gran:focus-visible{border-color:var(--ama);transform:translateY(-3px)}
+.inicio-gran .ini-ico{font-size:84px;line-height:1}
+.inicio-gran b{font-size:30px;color:var(--ama)}
+.inicio-gran small{font-size:14px;color:#eadcf3;max-width:340px}
+.aviso-modo{background:rgba(255,214,0,.14);border:2px solid var(--ama);border-radius:14px;padding:8px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.aviso-modo[hidden]{display:none}
+/* ---- karaoke: preparación ---- */
+#kar-prep{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px}
+#kar-prep[hidden]{display:none}
+.kar-ventana{max-width:640px;max-height:94vh}
+.kp-cuerpo{overflow:auto;flex:1;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+.kp-cancion{display:flex;gap:14px;align-items:center}
+.kp-cancion img{width:84px;height:84px;object-fit:cover;border-radius:14px;border:2px solid var(--borde)}
+.kp-nombre{font-size:20px;font-weight:800;color:var(--ama)}.kp-artista{color:var(--lila)}
+.kp-bloque{background:rgba(0,0,0,.22);border-radius:14px;padding:10px 12px}
+.kp-bloque>b{display:block;margin-bottom:6px}
+.kp-vu{height:12px;background:rgba(255,255,255,.12);border-radius:8px;overflow:hidden;margin:4px 0}
+.kp-vu i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--ama),var(--mal));transition:width .05s}
+/* ---- karaoke: juego ---- */
+#kar-juego{position:fixed;inset:0;z-index:80;background:#12002b;overflow:hidden}
+#kar-juego[hidden]{display:none}
+#kj-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;background:#000}
+#kj-lienzo{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#kj-pausa{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:3;font-size:20px;padding:6px 14px}
+#kj-menu,#kj-final{position:absolute;inset:0;z-index:4;background:rgba(18,0,43,.82);display:flex;align-items:center;justify-content:center;padding:16px}
+#kj-menu[hidden],#kj-final[hidden]{display:none}
+.kj-menu-botones{display:flex;flex-direction:column;gap:10px}
+#kj-confeti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.kj-final-caja{position:relative;z-index:2;background:linear-gradient(160deg,rgba(74,20,140,.95),rgba(18,0,43,.95));border:3px solid var(--ama);border-radius:26px;padding:26px 30px;text-align:center;max-width:680px;width:100%}
+.kj-final-caja h2{margin:0 0 14px;font-size:26px}
+#kj-final-puntos{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.kj-jug{flex:1;min-width:220px;background:rgba(0,0,0,.28);border:3px solid var(--borde);border-radius:20px;padding:14px}
+.kj-jug.ganador{border-color:var(--ama)}
+.kj-jug .nom{font-size:18px;font-weight:700}
+.kj-jug .pts{font-size:54px;font-weight:800;color:var(--ama);line-height:1.1}
+.kj-jug .desg{font-size:13px;color:var(--lila)}
+.kj-jug .vale{margin-top:6px;font-weight:700}
+.kj-final-botones{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+@media (max-width:820px){.inicio-gran{min-height:200px;padding:22px 16px}.inicio-gran .ini-ico{font-size:60px}}
+
+.kp-micros{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.kp-micro{background:linear-gradient(160deg,rgba(123,31,162,.45),rgba(0,0,0,.25));border:2px solid var(--borde);border-radius:16px;padding:12px 14px}
+.kp-micro[hidden]{display:none}
+.kp-micro-tit{margin-bottom:8px;font-size:16px}
+.kp-micro select{width:100%;font-size:17px;padding:10px 12px}
+.kj-edit{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.kj-edit[hidden]{display:none}.kj-edit input{flex:1;min-width:200px}
+.ini-cola{background:var(--mag);border-radius:14px;padding:3px 14px;font-weight:700;font-size:14px}.ini-cola[hidden]{display:none}
+#campana{position:relative}
+#campana .insignia{margin-left:2px}
+#cola-modal{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px}
+#cola-modal[hidden]{display:none}
+#cola-lista{overflow:auto;flex:1;display:grid;gap:8px;margin-bottom:10px}
+.cola-item{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;background:var(--cristal);border:2px solid var(--borde);border-radius:14px;padding:8px 10px}
+.cola-item img,.cola-item .sin{width:54px;height:54px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,var(--vio2),#2a0a52);display:flex;align-items:center;justify-content:center;font-size:24px}
+.cola-item .t{font-weight:700}.cola-item .a{color:var(--lila);font-size:13px}.cola-item .n{font-size:12.5px;color:#eadcf3;margin-top:2px}
+.cola-vacia{text-align:center;color:var(--suave);padding:20px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;background:var(--vio);border:2px solid var(--ama);border-radius:16px;padding:10px 18px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:90vw}

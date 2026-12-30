@@ -111,4 +111,12 @@ def _iniciar_passkeys():
         id TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, clave_publica TEXT NOT NULL, contador INTEGER NOT NULL DEFAULT 0,
         transportes TEXT, tipo TEXT, copia INTEGER, nombre TEXT, creada REAL, usada REAL);
     CREATE INDEX IF NOT EXISTS idx_passkeys_usuario ON passkeys(usuario_id);
+    CREATE TABLE IF NOT EXISTS puntuaciones(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, cancion TEXT NOT NULL, titulo TEXT, artista TEXT, fecha REAL NOT NULL,
+        jugador TEXT, puntos INTEGER, notas INTEGER, doradas INTEGER, frases INTEGER, precision INTEGER, dificultad TEXT, voces TEXT);
+    CREATE INDEX IF NOT EXISTS idx_punt_usuario ON puntuaciones(usuario_id, cancion);
+    CREATE TABLE IF NOT EXISTS cola_edicion(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, cancion TEXT NOT NULL, titulo TEXT, artista TEXT,
+        marcada_por TEXT, nota TEXT, fecha REAL NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelta REAL);
+    CREATE INDEX IF NOT EXISTS idx_cola_usuario ON cola_edicion(usuario_id, estado);
     """)

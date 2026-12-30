@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const S = {nombre: null, modelo: null, medios: {}, sucio: false, hist: [], sel: new Set(), ultimo: null, activa: -1, lista: [], yo: null, tramo: null,
-  letra: "", busqueda: "", ajustes: null, vista: "canciones"};
+  letra: "", busqueda: "", ajustes: null, vista: "inicio", modo: "editor"};
 
 function el(tag, props, ...hijos) {
   const e = document.createElement(tag);
@@ -29,7 +29,8 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 // ---------- Vistas ----------
 function vista(nombre) {
   S.vista = nombre;
-  for (const v of ["canciones", "editor", "descargas", "ajustes"]) $("vista-" + v).hidden = v !== nombre;
+  for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes"]) $("vista-" + v).hidden = v !== nombre;
+  $("aviso-karaoke").hidden = !(nombre === "canciones" && S.modo === "karaoke");
   const activa = nombre === "editor" ? "canciones" : nombre;
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
   if (nombre !== "editor") $("video").pause();
@@ -124,7 +125,7 @@ function pintarLista() {
       const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
       star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
       const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
-      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => abrir(c.nombre), extra));
+      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra));
     }
     $("estado-lista").textContent = ls.length + " canciones" + (ls.length > 600 ? " (se muestran 600; afina la búsqueda)" : "");
   }
@@ -167,7 +168,11 @@ $("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = nu
 $("f-novedades").onclick = async () => { const i = await menuOpciones("🆕 Novedades", NOVEDADES.map((n) => n[0]), NOVEDADES.findIndex((n) => n[1] === S.dias)); if (i !== null) { S.dias = NOVEDADES[i][1]; S.artista = null; pintarLista(); } };
 $("f-listas").onclick = async () => { const i = await menuOpciones("📋 Listas (marca favoritas con la ★ de cada canción)", LISTAS, S.listaSel); if (i !== null) { S.listaSel = i; S.artista = null; pintarLista(); } };
 $("m-volver").onclick = () => { S.artista = null; pintarLista(); };
-$("azar").onclick = () => { const ls = filtradas(); if (ls.length) abrir(ls[Math.floor(Math.random() * ls.length)].nombre); };
+const alElegir = (nombre) => (S.modo === "karaoke" ? Karaoke.preparar(nombre) : abrir(nombre));
+$("azar").onclick = () => { const ls = filtradas(); if (ls.length) alElegir(ls[Math.floor(Math.random() * ls.length)].nombre); };
+$("ini-karaoke").onclick = () => { S.modo = "karaoke"; vista("canciones"); };
+$("ini-editor").onclick = () => { S.modo = "editor"; vista("canciones"); };
+$("ak-editor").onclick = () => { S.modo = "editor"; vista("canciones"); };
 
 // ---------- Abrir ----------
 async function abrir(nombre) {
@@ -193,6 +198,7 @@ async function abrir(nombre) {
   medirBarra();
   ajustarDuo();
   pintarLineas();
+  avisoColaEnEditor();
 }
 function ajustarDuo() {
   const duo = $("esduo").checked;
@@ -785,8 +791,9 @@ async function entrar() {
   S.yo = await api("/api/yo");
   $("auth").hidden = true; $("app").hidden = false;
   $("quien").textContent = "👤 " + S.yo.correo;
-  vista("canciones");
+  vista("inicio");
   sondearTrabajos();
+  cargarCola(false);
   ofrecerPK();
 }
 
@@ -858,6 +865,59 @@ function elegirCarpeta(inicial, titulo) {
     ir(inicial);
   });
 }
+
+
+// ---------- Cola de canciones por editar (las marca quien canta en el modo karaoke) ----------
+S.cola = {pendientes: [], hechas: []}; S.colaConocidas = null;
+function toast(texto) {
+  const t = el("div", {className: "toast", textContent: texto}); document.body.append(t); setTimeout(() => t.remove(), 6000);
+}
+async function cargarCola(avisar) {
+  let d;
+  try { d = await api("/api/cola"); } catch (e) { return; }
+  S.cola = d;
+  const ids = new Set(d.pendientes.map((p) => p.id));
+  if (avisar && S.colaConocidas) {
+    d.pendientes.filter((p) => !S.colaConocidas.has(p.id)).forEach((p) => {
+      const msg = "📝 «" + (p.titulo || p.cancion) + "» marcada para editar por " + p.marcada_por;
+      toast(msg);
+      try { if ("Notification" in window && Notification.permission === "granted") new Notification("UltraStar Editor Karaoke", {body: msg, icon: "/iconos/icon-192.png"}); } catch (e) { /* */ }
+    });
+  }
+  S.colaConocidas = ids;
+  const n = d.pendientes.length;
+  $("campana").hidden = false; $("n-cola").textContent = n; $("n-cola").hidden = !n;
+  $("ini-cola").hidden = !n; $("ini-cola").textContent = "📝 " + n + (n === 1 ? " canción por editar" : " canciones por editar");
+  if (!$("cola-modal").hidden) pintarCola();
+  avisoColaEnEditor();
+}
+function pintarCola() {
+  const cont = $("cola-lista");
+  cont.replaceChildren();
+  if (!S.cola.pendientes.length) cont.append(el("div", {className: "cola-vacia", textContent: "🎉 No hay canciones pendientes de editar."}));
+  const porNombre = Object.fromEntries(S.lista.map((c) => [c.nombre, c]));
+  S.cola.pendientes.forEach((p) => {
+    const info = porNombre[p.cancion];
+    const img = info && info.cover ? el("img", {src: urlMedio(p.cancion, info.cover), alt: ""}) : el("div", {className: "sin", textContent: "🎤"});
+    const abrirB = el("button", {className: "principal", textContent: "✏️ Editar"});
+    abrirB.onclick = () => { $("cola-modal").hidden = true; S.modo = "editor"; abrir(p.cancion); };
+    const hecho = el("button", {textContent: "✔", title: "Ya está arreglada: quitar de la cola"});
+    hecho.onclick = async () => { await api("/api/cola/resolver", {id: p.id}); cargarCola(false); };
+    cont.append(el("div", {className: "cola-item"}, img,
+      el("div", {}, el("div", {className: "t", textContent: p.titulo || p.cancion}), el("div", {className: "a", textContent: p.artista + " · marcada por " + p.marcada_por + " · " + new Date(p.fecha * 1000).toLocaleDateString()}), p.nota ? el("div", {className: "n", textContent: "💬 " + p.nota}) : ""),
+      el("div", {style: "display:flex;gap:6px"}, abrirB, hecho)));
+  });
+  $("cola-notif").hidden = !("Notification" in window) || Notification.permission === "granted";
+}
+$("campana").onclick = () => { $("cola-modal").hidden = false; pintarCola(); };
+$("cola-cerrar").onclick = () => { $("cola-modal").hidden = true; };
+$("cola-notif").onclick = async () => { try { await Notification.requestPermission(); } catch (e) { /* */ } pintarCola(); };
+function avisoColaEnEditor() {
+  const p = S.nombre && S.cola.pendientes.find((x) => x.cancion === S.nombre);
+  $("aviso-cola").hidden = !p;
+  if (p) { $("ac-nota").textContent = p.nota ? "— " + p.nota : "(por " + p.marcada_por + ")"; $("ac-listo").onclick = async () => { await api("/api/cola/resolver", {id: p.id}); cargarCola(false); }; }
+}
+setInterval(() => { if (!$("app").hidden) cargarCola(true); }, 30000);
 
 // ---------- Ajustes ----------
 async function cargarAjustes() {

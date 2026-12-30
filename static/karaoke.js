@@ -1,0 +1,438 @@
+"use strict";
+// Modo Karaoke en el navegador: micrófono (getUserMedia + AudioWorklet), detección de tono YIN y puntuación como la app de Android
+// (9000 puntos por notas, con las doradas dobles, y 1000 por frases cantadas al 90 % o más). Las notas se comparan con el tono doblado
+// a la octava de la nota, con la tolerancia de la dificultad. Se usa el $, el(), api() y S de app.js.
+const Karaoke = (function () {
+  const K = {
+    nombre: null, modelo: null, medios: {}, ctx: null, flujo: null, nodo: null, canales: 0, fs: 48000, hist: null,
+    jugando: false, pausa: false, jug: [], fin: false, ultimoDibujo: 0, ultimaPuntuacion: 0, preparado: false, bps: 20, gap: 0, bpm: 300,
+  };
+  const COLORES = ["#00e5ff", "#ff4081"];
+  const BLOQUE = 1024;
+  const CODIGO = `class Captura extends AudioWorkletProcessor{constructor(){super();this.n=0;this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});}
+process(i){const x=i[0];if(!x||!x.length)return true;const c0=x[0],c1=x[1]||x[0];for(let k=0;k<c0.length;k++){this.a[this.n]=c0[k];this.b[this.n]=c1[k];this.n++;
+if(this.n===${BLOQUE}){this.port.postMessage({a:this.a,b:this.b,dos:x.length>1});this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});this.n=0;}}return true;}}
+registerProcessor('captura',Captura);`;
+
+  // ---------- Tono: algoritmo YIN (el mismo de la app de Android). Devuelve semitonos respecto a do4, o null si hay silencio o ruido ----------
+  function yin(m, fs, minVol) {
+    let e = 0;
+    for (let i = 0; i < m.length; i++) e += m[i] * m[i];
+    if (Math.sqrt(e / m.length) < minVol) return null;
+    const maxLag = Math.min(Math.floor(fs / 70), Math.floor(m.length / 2)), minLag = Math.floor(fs / 1000), ventana = m.length - maxLag;
+    const d = new Float32Array(maxLag + 1);
+    let suma = 0;
+    d[0] = 1;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      let dif = 0;
+      for (let i = 0; i < ventana; i++) { const x = m[i] - m[i + lag]; dif += x * x; }
+      suma += dif;
+      d[lag] = suma > 0 ? dif * lag / suma : 1;
+    }
+    let lag = minLag;
+    while (lag < maxLag) {
+      if (d[lag] < 0.2) {
+        while (lag + 1 < maxLag && d[lag + 1] < d[lag]) lag++;
+        const a = d[lag - 1], b = d[lag], c = d[lag + 1], den = a - 2 * b + c;
+        const exacto = lag + (den !== 0 ? 0.5 * (a - c) / den : 0);
+        return 12 * Math.log2(fs / exacto / 261.6256);
+      }
+      lag++;
+    }
+    return null;
+  }
+
+  // ---------- Notas y puntuación ----------
+  const PESO = {":": 1, "*": 2, "F": 0, "R": 1, "G": 2};
+  function lineasDe(modelo, voz) {
+    return modelo.lineas.filter((l) => voz === 0 || l.voz === voz || l.voz === 3 || (!modelo.cantantes && true))
+      .map((l) => ({notas: l.notas.map((n) => ({tipo: n.t, inicio: n.ini, largo: n.dur, fin: n.ini + n.dur, tono: n.tono, texto: n.txt, peso: (PESO[n.t] !== undefined ? PESO[n.t] : 1)}))}))
+      .filter((l) => l.notas.length).sort((a, b) => a.notas[0].inicio - b.notas[0].inicio);
+  }
+  class Puntuador {
+    constructor(lineas, tolerancia) {
+      this.lineas = lineas; this.tol = tolerancia;
+      this.notas = lineas.flatMap((l) => l.notas).filter((n) => n.peso > 0);
+      this.total = Math.max(1, this.notas.reduce((s, n) => s + n.largo * n.peso, 0));
+      this.lineasPuntuan = Math.max(1, lineas.filter((l) => l.notas.some((n) => n.peso > 0)).length);
+      this.aciertos = new Set(); this.pesoAcertado = 0; this.cantado = new Map(); this.ultimoPulso = -1000; this.fallos = 0; this.recientes = [];
+    }
+    notaEn(pulso) {                                   // búsqueda binaria (las notas están ordenadas por inicio)
+      let a = 0, b = this.notas.length - 1;
+      while (a <= b) { const m = (a + b) >> 1, n = this.notas[m]; if (pulso < n.inicio) b = m - 1; else if (pulso >= n.fin) a = m + 1; else return n; }
+      return null;
+    }
+    alimentar(pulso, tono) {
+      if (tono === null) return;
+      const nota = this.notaEn(pulso);
+      if (!nota) return;
+      let doblado = Math.round(tono);
+      while (doblado - nota.tono > 6) doblado -= 12;
+      while (nota.tono - doblado > 6) doblado += 12;
+      const rap = nota.tipo === "R" || nota.tipo === "G";
+      const acierto = rap || Math.abs(doblado - nota.tono) <= this.tol;
+      if (acierto && !this.aciertos.has(pulso)) { this.aciertos.add(pulso); this.pesoAcertado += nota.peso; }
+      this.dibujar(pulso, nota, doblado, acierto);
+    }
+    dibujar(pulso, nota, doblado, acierto) {          // lo que se ve de lo cantado: no rectifica ni parpadea; la puntuación no depende de esto
+      const igual = this.ultimoPulso >= nota.inicio && pulso - this.ultimoPulso >= 0 && pulso - this.ultimoPulso <= 3;
+      if (!igual) this.recientes = [];
+      this.recientes.push(doblado); if (this.recientes.length > 3) this.recientes.shift();
+      this.fallos = acierto ? 0 : this.fallos + 1;
+      const antes = igual ? this.cantado.get(this.ultimoPulso) : null;
+      let valor;
+      if (acierto) valor = [nota.tono, true];
+      else if (antes && antes[1] && this.fallos < 3) valor = antes;
+      else { const med = [...this.recientes].sort((x, y) => x - y)[this.recientes.length >> 1]; valor = [(antes && !antes[1] && Math.abs(antes[0] - med) <= 1) ? antes[0] : med, false]; }
+      const actual = this.cantado.get(pulso);
+      if (!(actual && actual[1]) || valor[1]) this.cantado.set(pulso, valor);
+      if (igual) for (let g = this.ultimoPulso + 1; g < pulso; g++) this.cantado.set(g, valor);
+      this.ultimoPulso = pulso;
+    }
+    razon(l) {
+      const pun = l.notas.filter((n) => n.peso > 0), pulsos = pun.reduce((s, n) => s + n.largo, 0);
+      if (!pulsos) return null;
+      let ok = 0; pun.forEach((n) => { for (let p = n.inicio; p < n.fin; p++) if (this.aciertos.has(p)) ok++; });
+      return ok / pulsos;
+    }
+    desglose() {
+      const doradas = this.notas.filter((n) => n.peso > 1);
+      let dorAc = 0; doradas.forEach((n) => { for (let p = n.inicio; p < n.fin; p++) if (this.aciertos.has(p)) dorAc++; });
+      const ptsDor = Math.round(9000 * dorAc * 2 / this.total);
+      const ptsNotas = Math.round(9000 * this.pesoAcertado / this.total) - ptsDor;
+      const razones = this.lineas.map((l) => this.razon(l)).filter((x) => x !== null);
+      const pulsos = Math.max(1, this.notas.reduce((s, n) => s + n.largo, 0));
+      let ac = 0; this.notas.forEach((n) => { for (let p = n.inicio; p < n.fin; p++) if (this.aciertos.has(p)) ac++; });
+      const llenas = razones.filter((x) => x >= 0.9).length;
+      const ptsFrases = Math.round(1000 * llenas / this.lineasPuntuan);
+      return {notas: ptsNotas, doradas: ptsDor, frases: ptsFrases, precision: Math.round(100 * ac / pulsos), total: ptsNotas + ptsDor + ptsFrases};
+    }
+  }
+
+  // ---------- Micrófono ----------
+  const msAPulso = (ms) => (ms - K.gap) * K.bpm / 15000;
+  async function abrirFlujo(idDispositivo) {
+    if (K.flujo) K.flujo.getTracks().forEach((t) => t.stop());
+    if (K.nodo) { try { K.nodo.disconnect(); } catch (e) { /* */ } K.nodo = null; }
+    const audio = {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: {ideal: 2}};
+    if (idDispositivo) audio.deviceId = {exact: idDispositivo};
+    K.flujo = await navigator.mediaDevices.getUserMedia({audio});
+    if (!K.ctx) K.ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: "interactive"});
+    if (K.ctx.state === "suspended") await K.ctx.resume();
+    K.fs = K.ctx.sampleRate;
+    if (!K.cargado) {
+      const url = URL.createObjectURL(new Blob([CODIGO], {type: "application/javascript"}));
+      await K.ctx.audioWorklet.addModule(url);
+      K.cargado = true;
+    }
+    const fuente = K.ctx.createMediaStreamSource(K.flujo);
+    K.nodo = new AudioWorkletNode(K.ctx, "captura", {numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: "explicit"});
+    const mudo = K.ctx.createGain(); mudo.gain.value = 0;
+    fuente.connect(K.nodo); K.nodo.connect(mudo); mudo.connect(K.ctx.destination);
+    K.canales = (K.flujo.getAudioTracks()[0].getSettings().channelCount) || 1;
+    K.hist = {a: new Float32Array(BLOQUE * 2), b: new Float32Array(BLOQUE * 2)};
+    K.nodo.port.onmessage = (e) => alBloque(e.data);
+  }
+  function rms(x) { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return Math.sqrt(s / x.length); }
+  function alBloque(m) {
+    K.hist.a.copyWithin(0, BLOQUE); K.hist.a.set(m.a, BLOQUE);
+    K.hist.b.copyWithin(0, BLOQUE); K.hist.b.set(m.b, BLOQUE);
+    if (!K.jugando) {                                          // en la preparación solo se muestra el nivel
+      $("kp-vu1").style.width = Math.min(100, rms(m.a) * 400) + "%"; $("kp-vu2").style.width = Math.min(100, rms(m.dos ? m.b : m.a) * 400) + "%";
+      return;
+    }
+    if (K.pausa) return;
+    const ms = K.audio.currentTime * 1000 - K.latencia - BLOQUE * 500 / K.fs;
+    const pulso = Math.floor(msAPulso(ms));
+    K.jug.forEach((j) => {
+      const tono = yin(j.canal === 0 ? K.hist.a : K.hist.b, K.fs, j.sonando ? 0.012 : 0.02);
+      j.sonando = tono !== null; j.tono = tono; j.tonoMs = performance.now();
+      j.punt.alimentar(pulso, tono);
+    });
+  }
+
+  // ---------- Preparación: usuario del micro 1 y del micro 2 (si la canción es un dúo) y a cantar ----------
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* */ } };
+  const leer = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  function cabecera(clave) { const c = (K.modelo.cabeceras.find(([k]) => k === clave) || [])[1]; return c || ""; }
+  const NUEVO = "__nuevo__", NADIE = "";
+  async function jugadoresConocidos() {
+    let lista = [];
+    try { lista = JSON.parse(leer("ek_kar_jugadores", "[]")); } catch (e) { /* */ }
+    try { lista = lista.concat((await api("/api/karaoke/jugadores")).jugadores); } catch (e) { /* */ }
+    return [...new Set(lista.filter(Boolean))];
+  }
+  function rellenarUsuarios(sel, nombres, actual, conNadie, textoNadie) {
+    sel.replaceChildren();
+    if (conNadie) sel.append(el("option", {value: NADIE, textContent: textoNadie}));
+    nombres.forEach((n) => sel.append(el("option", {value: n, textContent: "👤 " + n})));
+    sel.append(el("option", {value: NUEVO, textContent: "➕ Jugador nuevo…"}));
+    sel.value = nombres.includes(actual) || (conNadie && actual === NADIE) ? actual : (nombres[0] !== undefined ? nombres[0] : (conNadie ? NADIE : NUEVO));
+    sel.dataset.anterior = sel.value;
+  }
+  function alCambiarUsuario(sel) {
+    if (sel.value === NUEVO) {
+      const n = (prompt("Nombre del jugador nuevo:") || "").trim().slice(0, 30);
+      if (n) {
+        let l = []; try { l = JSON.parse(leer("ek_kar_jugadores", "[]")); } catch (e) { /* */ }
+        if (!l.includes(n)) { l.push(n); guardar("ek_kar_jugadores", JSON.stringify(l)); }
+        [$("kp-u1"), $("kp-u2")].forEach((o) => { if (!Array.from(o.options).some((x) => x.value === n)) o.insertBefore(el("option", {value: n, textContent: "👤 " + n}), o.options[o.options.length - 1]); });
+        sel.value = n;
+      } else sel.value = sel.dataset.anterior;
+    }
+    sel.dataset.anterior = sel.value;
+    actualizarCantar();
+  }
+  $("kp-u1").onchange = () => alCambiarUsuario($("kp-u1"));
+  $("kp-u2").onchange = () => alCambiarUsuario($("kp-u2"));
+  async function preparar(nombre) {
+    let d;
+    try { d = await api("/api/cancion?c=" + encodeURIComponent(nombre)); } catch (e) { alert(e.message); return; }
+    K.nombre = nombre; K.modelo = d.modelo; K.medios = d.medios; K.gap = d.modelo.gap; K.bpm = parseFloat(String(d.modelo.bpm).replace(",", ".")) || 300;
+    const duo = !!d.modelo.cantantes || d.modelo.lineas.some((l) => l.voz !== 1);
+    K.duo = duo;
+    $("kp-nombre").textContent = cabecera("TITLE") || nombre; $("kp-artista").textContent = cabecera("ARTIST");
+    const total = d.modelo.lineas.length ? Math.round(Math.max(...d.modelo.lineas.map((l) => l.notas[l.notas.length - 1].ini + l.notas[l.notas.length - 1].dur)) * 15 / K.bpm) : 0;
+    $("kp-info").textContent = (duo ? "👥 Dúo" : "🎤 Un solo cantante") + " · " + d.modelo.lineas.length + " frases · " + Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0") + " de canto";
+    const cv = $("kp-cover"); cv.hidden = !d.medios.cover; if (d.medios.cover) cv.src = urlMedio(nombre, d.medios.cover);
+    $("kp-latencia").value = leer("ek_kar_lat", "150"); $("kp-dificultad").value = leer("ek_kar_dif", "2");
+    const cant = d.modelo.cantantes || [];
+    $("kp-micro2").hidden = !duo;
+    $("kp-voz1").textContent = duo ? "· voz de " + (cant[0] || "la voz 1") : "";
+    $("kp-voz2").textContent = duo ? "· voz de " + (cant[1] || "la voz 2") : "";
+    const nombres = await jugadoresConocidos();
+    rellenarUsuarios($("kp-u1"), nombres, leer("ek_kar_u1", ""), false);
+    rellenarUsuarios($("kp-u2"), nombres, leer("ek_kar_u2", ""), true, "— Nadie: canto yo las dos voces");
+    const hay = !!d.medios.instrumental;
+    document.querySelector('#kp-version [data-v="mia"]').disabled = !hay;
+    if (!hay) activar("#kp-version", "original");
+    $("kp-record").textContent = "";
+    api("/api/karaoke/historial?c=" + encodeURIComponent(nombre)).then((h) => { if (h.mejores.length) $("kp-record").textContent = "🏆 Récord: " + h.mejores[0].puntos + " puntos (" + h.mejores[0].jugador + ") · cantada " + h.veces + (h.veces === 1 ? " vez" : " veces"); }).catch(() => {});
+    $("kar-prep").hidden = false;
+    actualizarCantar();
+    if (!K.flujo && navigator.permissions && navigator.permissions.query) {          // si el permiso del micrófono ya está dado, se activa solo
+      try { const p = await navigator.permissions.query({name: "microphone"}); if (p.state === "granted") activarMicro(); } catch (e) { /* */ }
+    }
+  }
+  function activar(cont, valor) { document.querySelectorAll(cont + " button").forEach((b) => b.classList.toggle("sel", b.dataset.v === valor)); }
+  const valorActivo = (cont) => { const b = document.querySelector(cont + " button.sel"); return b ? b.dataset.v : null; };
+  const dosMicros = () => K.duo && $("kp-u2").value !== NADIE && $("kp-u2").value !== NUEVO;
+  function actualizarCantar() {
+    const b = $("kp-cantar"), msg = $("kp-mic-msg");
+    if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso (solo la primera vez)."; return; }
+    const falta2 = dosMicros() && K.canales < 2;
+    b.textContent = "▶ ¡A cantar!"; b.disabled = falta2 || $("kp-u1").value === NUEVO;
+    msg.textContent = falta2 ? "⚠️ Este micrófono es de un solo canal: para dos cantantes hace falta una entrada estéreo (por ejemplo, el receptor USB de dos micros en el PC). Pon «Nadie» en el micro 2." :
+      "✅ Micrófono activo (" + K.canales + (K.canales === 1 ? " canal" : " canales") + "). Si quieres comprobarlo, mira las barras en Opciones.";
+  }
+  document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
+  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; };
+  async function activarMicro() {
+    if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
+    try {
+      await abrirFlujo($("kp-dispositivo").value || null);
+      const lista = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      const s = $("kp-dispositivo"), actual = K.flujo.getAudioTracks()[0].getSettings().deviceId;
+      s.replaceChildren(...lista.map((d, i) => el("option", {value: d.deviceId, textContent: d.label || "Micrófono " + (i + 1), selected: d.deviceId === actual})));
+      s.hidden = lista.length < 2; $("kp-nivel").hidden = false; $("kp-vu2-caja").hidden = K.canales < 2;
+    } catch (e) { $("kp-mic-msg").textContent = "⚠️ " + (e.name === "NotAllowedError" ? "Permiso del micrófono denegado: actívalo en el navegador." : e.message || e.name); return false; }
+    actualizarCantar();
+    return true;
+  }
+  $("kp-dispositivo").onchange = () => activarMicro();
+  $("kp-cantar").onclick = async () => { if (!K.flujo) { await activarMicro(); return; } empezar(); };
+
+  // ---------- Juego ----------
+  function empezar() {
+    const version = valorActivo("#kp-version"), duo = K.duo;
+    const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = duo && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
+    guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_dif", $("kp-dificultad").value);
+    K.latencia = parseFloat($("kp-latencia").value) || 0; K.tolerancia = +$("kp-dificultad").value; K.version = version;
+    K.jug = [];
+    for (let i = 0; i < n; i++) {
+      const voz = !duo ? 0 : (n === 2 ? i + 1 : 0);
+      const lineas = lineasDe(K.modelo, voz);
+      const notas = lineas.flatMap((l) => l.notas);
+      K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: COLORES[i], lineas,
+        punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0,
+        lo: Math.min(...notas.map((x) => x.tono)) - 1, hi: Math.max(...notas.map((x) => x.tono)) + 1});
+    }
+    K.video = $("kj-video"); K.audio = $("kj-audio");
+    const original = K.medios.mp3, instr = K.medios.instrumental;
+    const fichero = version === "mia" && instr ? instr : (original || instr);
+    K.audio.src = fichero ? urlMedio(K.nombre, fichero) : ""; K.audio.volume = 1;
+    fetch(urlMedio(K.nombre, (version === "mia" && instr ? K.modelo.cabeceras.find(([k]) => k === "INSTRUMENTAL")[1] : cabecera("MP3")) + ".gain")).then((r) => r.ok ? r.text() : "0")
+      .then((t) => { const db = parseFloat(t); if (isFinite(db)) K.audio.volume = Math.min(1, Math.pow(10, db / 20)); }).catch(() => {});
+    K.video.src = K.medios.video ? urlMedio(K.nombre, K.medios.video) : ""; K.video.muted = !!fichero;
+    K.ultimoFin = Math.max(...K.jug.flatMap((j) => j.lineas.map((l) => l.notas[l.notas.length - 1].fin)));
+    $("kar-prep").hidden = true; $("kar-juego").hidden = false; $("kj-final").hidden = true; $("kj-menu").hidden = true;
+    K.audio.currentTime = 0; K.video.currentTime = 0; K.fin = false; K.pausa = false; K.jugando = true;
+    if (K.ctx && K.ctx.state === "suspended") K.ctx.resume();
+    (fichero ? K.audio : K.video).play().catch(() => {});
+    if (K.medios.video) K.video.play().catch(() => {});
+    K.audio.onended = () => finalizar();
+    cancelAnimationFrame(K.raf); K.raf = requestAnimationFrame(bucle);
+  }
+  function maestro() { return K.audio.src ? K.audio : K.video; }
+  function bucle(ahora) {
+    if (!K.jugando) return;
+    K.raf = requestAnimationFrame(bucle);
+    const m = maestro();
+    if (K.audio.src && K.medios.video && !K.pausa && Math.abs(K.video.currentTime - K.audio.currentTime) > 0.25) K.video.currentTime = K.audio.currentTime;
+    dibujar(m.currentTime * 1000, ahora);
+    if (!K.fin && m.currentTime * 1000 > msAPulsoInverso(K.ultimoFin) + 2500) finalizar();
+  }
+  const msAPulsoInverso = (pulso) => K.gap + pulso * 15000 / K.bpm;
+  function ajustarLienzo() {
+    const c = $("kj-lienzo"), r = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(c.clientWidth * r) || c.height !== Math.round(c.clientHeight * r)) { c.width = Math.round(c.clientWidth * r); c.height = Math.round(c.clientHeight * r); }
+    const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0);
+    return [g, c.clientWidth, c.clientHeight];
+  }
+  function redondo(g, x, y, w, h, r) { r = Math.min(r, h / 2, w / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function dibujar(ms, ahora) {
+    const [g, W, H] = ajustarLienzo();
+    g.clearRect(0, 0, W, H);
+    const pulso = msAPulso(ms), n = K.jug.length;
+    // cabecera: título y puntos
+    g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, W, 46);
+    g.font = "700 " + Math.max(14, Math.min(20, W / 40)) + "px system-ui,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
+    g.fillStyle = "#ffd600"; g.fillText((cabecera("TITLE") || K.nombre).slice(0, 40), 14, 24);
+    if (ahora - K.ultimaPuntuacion > 250) { K.ultimaPuntuacion = ahora; K.jug.forEach((j) => { j.puntos = j.punt.desglose().total; }); }
+    g.textAlign = "right";
+    K.jug.forEach((j, i) => { g.fillStyle = j.color; g.fillText(j.nombre + "  " + j.puntos, W - 70 - i * Math.min(260, W / 3), 24); });
+    // pistas de tono y letra
+    const zonaT = 54, zonaB = H * 0.60, carril = (zonaB - zonaT) / n, xAhora = W * 0.2, pxSeg = (W - xAhora - 16) / 4.0, pxPulso = pxSeg * 15 / K.bpm;
+    K.jug.forEach((j, i) => {
+      const y0 = zonaT + i * carril + 6, y1 = zonaT + (i + 1) * carril - 6, alto = y1 - y0, rango = Math.max(6, j.hi - j.lo);
+      const yDe = (p) => y1 - (p - j.lo) / rango * alto, h = Math.max(8, Math.min(22, alto / rango * 0.9));
+      g.fillStyle = "rgba(0,0,0,.30)"; redondo(g, 6, y0 - 4, W - 12, alto + 8, 12); g.fill();
+      for (let k = 0; k <= rango; k += 1) { g.fillStyle = "rgba(255,255,255,.04)"; g.fillRect(6, yDe(j.lo + k) - 0.5, W - 12, 1); }
+      const desde = pulso - xAhora / pxPulso, hasta = pulso + (W - xAhora) / pxPulso;
+      j.lineas.forEach((l) => {
+        if (l.notas[l.notas.length - 1].fin < desde || l.notas[0].inicio > hasta) return;
+        l.notas.forEach((nt) => {
+          const x = xAhora + (nt.inicio - pulso) * pxPulso, w = Math.max(4, nt.largo * pxPulso - 2), y = yDe(nt.tono) - h / 2;
+          g.globalAlpha = nt.tipo === "F" ? 0.25 : 0.55; g.fillStyle = nt.peso > 1 ? "#ffd600" : j.color; redondo(g, x, y, w, h, 6); g.fill(); g.globalAlpha = 1;
+        });
+      });
+      // lo cantado (acierto en blanco, fallo en gris)
+      let ini = null, tonoIni = 0, acierto = false;
+      const volcar = (fin) => { if (ini === null) return; const x = xAhora + (ini - pulso) * pxPulso, w = Math.max(3, (fin - ini) * pxPulso - 1); g.fillStyle = acierto ? "#ffffff" : "rgba(180,190,200,.8)"; redondo(g, x, yDe(tonoIni) - h / 2 + 2, w, h - 4, 5); g.fill(); ini = null; };
+      for (let p = Math.floor(Math.max(0, desde)); p <= Math.min(Math.floor(pulso), hasta); p++) {
+        const v = j.punt.cantado.get(p);
+        if (!v) { volcar(p); continue; }
+        if (ini !== null && (v[0] !== tonoIni || v[1] !== acierto)) volcar(p);
+        if (ini === null) { ini = p; tonoIni = v[0]; acierto = v[1]; }
+      }
+      volcar(Math.floor(pulso) + 1);
+      g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(xAhora, y0 - 4); g.lineTo(xAhora, y1 + 4); g.stroke();
+      if (j.tono !== null && performance.now() - j.tonoMs < 250) {      // marcador de la voz
+        let p = j.tono; while (p > j.hi + 6) p -= 12; while (p < j.lo - 6) p += 12;
+        g.fillStyle = j.color; g.shadowColor = j.color; g.shadowBlur = 14; g.beginPath(); g.arc(xAhora, Math.max(y0, Math.min(y1, yDe(p))), 9, 0, 6.3); g.fill(); g.shadowBlur = 0;
+      }
+    });
+    // letra: frase actual y siguiente de cada jugador, sílaba a sílaba
+    const zonaL0 = zonaB + 8, altoL = (H - zonaL0 - 10) / n;
+    K.jug.forEach((j, i) => {
+      const ls = j.lineas; let k = -1;
+      for (let q = 0; q < ls.length; q++) { if (ls[q].notas[0].inicio - 40 <= pulso) k = q; else break; }
+      let actual = k >= 0 ? ls[k] : null;
+      if (actual && pulso > actual.notas[actual.notas.length - 1].fin + 8 && ls[k + 1]) actual = ls[k + 1], k++;
+      if (!actual && ls[0]) { actual = ls[0]; k = 0; }
+      const y = zonaL0 + i * altoL;
+      if (actual) frase(g, actual, pulso, W, y + altoL * 0.38, Math.min(altoL * 0.42, H * 0.07), j.color, true);
+      const sig = ls[k + 1]; if (sig) frase(g, sig, pulso, W, y + altoL * 0.82, Math.min(altoL * 0.28, H * 0.045), j.color, false);
+    });
+  }
+  function frase(g, linea, pulso, W, y, tam, color, progreso) {
+    let size = tam; g.textAlign = "left"; g.textBaseline = "middle";
+    const textos = linea.notas.map((n) => n.texto);
+    let anchos;
+    for (;;) {
+      g.font = "800 " + size + "px system-ui,sans-serif";
+      anchos = textos.map((t) => g.measureText(t).width);
+      if (anchos.reduce((a, b) => a + b, 0) <= W * 0.92 || size < 14) break;
+      size -= 2;
+    }
+    let x = (W - anchos.reduce((a, b) => a + b, 0)) / 2;
+    linea.notas.forEach((n, i) => {
+      const p = progreso ? Math.max(0, Math.min(1, (pulso - n.inicio) / Math.max(1, n.largo))) : 0;
+      g.lineWidth = Math.max(3, size / 8); g.strokeStyle = "rgba(0,0,0,.75)"; g.strokeText(textos[i], x, y);
+      g.fillStyle = progreso ? "rgba(255,255,255,.92)" : "rgba(255,255,255,.6)"; g.fillText(textos[i], x, y);
+      if (p > 0) { g.save(); g.beginPath(); g.rect(x, y - size, anchos[i] * p, size * 2); g.clip(); g.fillStyle = color; g.fillText(textos[i], x, y); g.restore(); }
+      x += anchos[i];
+    });
+  }
+
+  // ---------- Pausa y final ----------
+  function pausar(si) {
+    if (!K.jugando || K.fin) return;
+    K.pausa = si; $("kj-menu").hidden = !si;
+    if (si) { K.audio.pause(); K.video.pause(); } else { if (K.audio.src) K.audio.play(); if (K.medios.video) K.video.play(); }
+  }
+  $("kj-pausa").onclick = () => pausar(true);
+  $("kj-seguir").onclick = () => pausar(false);
+  $("kj-reiniciar").onclick = () => { cerrarJuego(); empezar(); };
+  $("kj-salir").onclick = () => { cerrarJuego(); $("kar-prep").hidden = true; };
+  document.addEventListener("keydown", (e) => {
+    if (!K.jugando || K.fin) return;
+    if (e.key === " " || e.key === "Escape" || e.key.toLowerCase() === "p") { e.preventDefault(); pausar(!K.pausa); }
+  });
+  function cerrarJuego() {
+    K.jugando = false; cancelAnimationFrame(K.raf);
+    try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
+    $("kar-juego").hidden = true; $("kj-menu").hidden = true; $("kj-final").hidden = true;
+  }
+  function veredicto(p) { return p >= 9000 ? "¡Estrella del karaoke! 🌟" : p >= 7500 ? "¡Qué nivel! 🔥" : p >= 5000 ? "¡Muy bien! 👏" : p >= 2500 ? "Vas mejorando 🙂" : "¡A practicar! 🎶"; }
+  async function finalizar() {
+    if (K.fin) return;
+    K.fin = true; K.jugando = false; cancelAnimationFrame(K.raf);
+    $("kj-edit-caja").hidden = true; $("kj-edit-msg").textContent = ""; $("kj-editar").disabled = false;
+    try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
+    const res = K.jug.map((j) => Object.assign({nombre: j.nombre}, j.punt.desglose()));
+    const ganador = res.length > 1 && res[0].total !== res[1].total ? (res[0].total > res[1].total ? 0 : 1) : -1;
+    const cont = $("kj-final-puntos"); cont.replaceChildren();
+    res.forEach((r, i) => cont.append(el("div", {className: "kj-jug" + (ganador === i ? " ganador" : "")},
+      el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + r.nombre}), el("div", {className: "pts", textContent: r.total}),
+      el("div", {className: "desg", textContent: "Notas " + r.notas + " · Doradas " + r.doradas + " · Frases " + r.frases + " · Precisión " + r.precision + " %"}),
+      el("div", {className: "vale", textContent: veredicto(r.total)}))));
+    $("kj-final-tit").textContent = res.length > 1 && ganador >= 0 ? "🏆 ¡Gana " + res[ganador].nombre + "!" : "🏆 ¡Canción terminada!";
+    $("kj-final-record").textContent = ""; $("kj-final").hidden = false;
+    confeti(Math.max(...res.map((r) => r.total)));
+    try {
+      const antes = await api("/api/karaoke/historial?c=" + encodeURIComponent(K.nombre)).catch(() => ({mejores: []}));
+      const mejorAntes = antes.mejores.length ? antes.mejores[0].puntos : 0;
+      await api("/api/karaoke/resultado", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), dificultad: ["difícil", "normal", "fácil"][K.tolerancia], voces: K.version,
+        jugadores: res.map((r) => ({nombre: r.nombre, puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
+      const mejor = Math.max(...res.map((r) => r.total));
+      $("kj-final-record").textContent = mejor > mejorAntes ? (mejorAntes ? "🎉 ¡Nuevo récord de esta canción! (antes: " + mejorAntes + ")" : "🎉 ¡Primer récord de esta canción!") : "Récord de la canción: " + mejorAntes;
+    } catch (e) { /* sin sesión: no se guarda */ }
+  }
+  function confeti(puntos) {
+    const c = $("kj-confeti"), g = c.getContext("2d"); c.width = c.clientWidth; c.height = c.clientHeight;
+    const n = puntos >= 7500 ? 160 : puntos >= 5000 ? 90 : puntos >= 2500 ? 40 : 0;
+    const ps = Array.from({length: n}, () => ({x: Math.random() * c.width, y: -Math.random() * c.height * 0.5, vx: (Math.random() - .5) * 2, vy: 2 + Math.random() * 4, r: 4 + Math.random() * 6, col: ["#ffd600", "#ff4081", "#00e5ff", "#ce93d8", "#69f0ae"][Math.floor(Math.random() * 5)], a: Math.random() * 6}));
+    let f = 0;
+    (function paso() {
+      g.clearRect(0, 0, c.width, c.height);
+      ps.forEach((p) => { p.x += p.vx; p.y += p.vy; p.a += 0.1; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.col; g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore(); });
+      if (++f < 420 && n) requestAnimationFrame(paso); else g.clearRect(0, 0, c.width, c.height);
+    })();
+  }
+  $("kj-editar").onclick = () => { $("kj-edit-caja").hidden = false; $("kj-edit-nota").focus(); };
+  $("kj-edit-no").onclick = () => { $("kj-edit-caja").hidden = true; };
+  $("kj-edit-ok").onclick = async () => {
+    try {
+      const r = await api("/api/cola/marcar", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), jugador: K.jug[0] ? K.jug[0].nombre : "", nota: $("kj-edit-nota").value});
+      $("kj-edit-caja").hidden = true; $("kj-edit-nota").value = "";
+      $("kj-edit-msg").textContent = r.ya ? "✏️ Ya estaba marcada para editar: se ha añadido tu nota." : "✏️ Marcada para editar: aparecerá en la cola del editor.";
+      $("kj-editar").disabled = true;
+    } catch (e) { $("kj-edit-msg").textContent = "⚠️ " + e.message; }
+  };
+  $("kj-repetir").onclick = () => { cerrarJuego(); empezar(); };
+  $("kj-otra").onclick = () => { cerrarJuego(); vista("canciones"); };
+  $("kj-fin-salir").onclick = () => { cerrarJuego(); vista("inicio"); };
+
+  return {preparar, yin, Puntuador, lineasDe};
+})();

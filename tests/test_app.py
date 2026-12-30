@@ -136,6 +136,19 @@ try:
     nuevas = {x["nombre"]: x["anadida"] for x in d("/api/canciones")}
     assert nuevas["Artista - Tema"] == 0 and nuevas["Otra - Nueva"] > time.time() - 60, nuevas
     shutil.rmtree(c2)
+    # cola de canciones por editar y puntuaciones
+    assert d("/api/cola")["pendientes"] == []
+    d("/api/cola/marcar", {"c": "../x"}, 400)
+    assert d("/api/cola/marcar", {"c": "Artista - Tema", "jugador": "Ana", "nota": "la letra va tarde", "titulo": "Tema", "artista": "Artista"})["ya"] is False
+    assert d("/api/cola/marcar", {"c": "Artista - Tema", "jugador": "Luis", "nota": "falta un verso"})["ya"] is True
+    cola = d("/api/cola")["pendientes"]
+    assert len(cola) == 1 and "Ana: la letra va tarde" in cola[0]["nota"] and "Luis: falta un verso" in cola[0]["nota"] and cola[0]["marcada_por"] == "Ana", cola
+    d("/api/cola/resolver", {"id": cola[0]["id"]})
+    assert d("/api/cola")["pendientes"] == [] and len(d("/api/cola")["hechas"]) == 1
+    d("/api/karaoke/resultado", {"c": "Artista - Tema", "titulo": "Tema", "artista": "Artista", "dificultad": "fácil", "voces": "original",
+                                 "jugadores": [{"nombre": "Ana", "puntos": 7000, "notas": 6000, "doradas": 500, "frases": 500, "precision": 80}]})
+    h = d("/api/karaoke/historial?c=" + urllib.request.quote("Artista - Tema"))
+    assert h["veces"] == 1 and h["mejores"][0]["puntos"] == 7000 and d("/api/karaoke/jugadores")["jugadores"] == ["Ana"]
     d("/api/favorita", {"c": "Artista - Tema", "valor": True})
     assert d("/api/canciones")[0]["fav"] is True
     d("/api/favorita", {"c": "../x", "valor": True}, 400)
