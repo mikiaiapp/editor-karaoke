@@ -494,7 +494,7 @@ colocarBloques();
 // ---------- Progreso visual (barra animada, pasos y tiempo transcurrido) ----------
 const FASES_TRAMO = [["cortar", "✂️", "Corte"], ["voz", "🎙️", "Voz"], ["modelo", "🧠", "Modelo"], ["transcribir", "✍️", "Letra"], ["revisar", "🔎", "Huecos"], ["tono", "🎼", "Tono"]];
 const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-function pintarProgreso(cont, progreso, inicio, fases) {
+function pintarProgreso(cont, progreso, inicio, fases, cpu, estimado) {
   const m = /^(\d+)\|(\w+)\|(.*)$/.exec(progreso || "");
   const pct = m ? +m[1] : null, fase = m ? m[2] : null, texto = m ? m[3] : (progreso || "En cola…");
   cont.replaceChildren();
@@ -508,7 +508,17 @@ function pintarProgreso(cont, progreso, inicio, fases) {
   const barra = el("div", {className: "prog-barra" + (pct === null ? " indeterminada" : "")}, el("i"));
   if (pct !== null) barra.firstChild.style.width = Math.max(4, pct) + "%";
   caja.append(barra, el("div", {className: "prog-texto"}, el("span", {textContent: texto}), el("span", {textContent: (pct !== null ? pct + " % · " : "") + "⏱ " + mmss(Date.now() - inicio)})));
+  if (cpu !== undefined && cpu !== null) caja.append(el("div", {className: "prog-vida" + (cpu < 15 ? " baja" : "")}, cpu >= 15 ? "🟢 Trabajando: el servidor usa " + cpu + " % de CPU" : "🟡 CPU casi parada (" + cpu + " %): puede estar esperando un modelo o la red"));
+  if (estimado) caja.append(el("div", {className: "prog-vida"}, "⏳ " + estimado + ". La barra solo avanza cuando termina cada trozo de ~30 s de audio, así que puede quedarse un rato en el mismo porcentaje."));
   cont.append(caja);
+}
+
+// Estimación orientativa (medida en el NAS de pruebas, con carga): segundos de espera por cada segundo de audio
+function estimarTramo(segundos, calidad, modelo) {
+  const pequeno = calidad === "rapida" && !modelo, grande = modelo === "large-v3";
+  const [a, b] = grande ? [20, 50] : pequeno ? [1.5, 4] : [4, 13];
+  const m = (x) => Math.max(1, Math.round(x * segundos / 60));
+  return "Estimado en este servidor sin tarjeta gráfica: " + m(a) + "–" + m(b) + " min (más la carga del modelo)";
 }
 
 // ---------- Reconocer de nuevo un tramo ----------
@@ -523,7 +533,8 @@ $("t-ir").onclick = async () => {
     const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value});
     S.tramo = {id: r.id, nombre: S.nombre, ini, fin, inicio: Date.now()};
     $("t-resultado").hidden = true; $("t-ir").disabled = true;
-    pintarProgreso($("t-estado"), "", S.tramo.inicio, FASES_TRAMO);
+    S.tramo.estimado = estimarTramo(fin - ini, $("t-calidad").value, $("t-modelo").value);
+    pintarProgreso($("t-estado"), "", S.tramo.inicio, FASES_TRAMO, null, S.tramo.estimado);
     vigilarTramo();
   } catch (e) { $("t-estado").textContent = e.message; }
 };
@@ -531,7 +542,7 @@ async function vigilarTramo() {
   if (!S.tramo) return;
   const t = (await api("/api/trabajos")).find((x) => x.id === S.tramo.id);
   if (!t) return;
-  if (t.estado === "en curso" || t.estado === "en cola") { pintarProgreso($("t-estado"), t.progreso, S.tramo.inicio, FASES_TRAMO); setTimeout(vigilarTramo, 1500); return; }
+  if (t.estado === "en curso" || t.estado === "en cola") { pintarProgreso($("t-estado"), t.progreso, S.tramo.inicio, FASES_TRAMO, t.cpu, S.tramo.estimado); setTimeout(vigilarTramo, 1500); return; }
   $("t-estado").textContent = t.estado === "hecho" ? "✅ " + (t.progreso || "").replace(/^\d+\|\w+\|/, "") : (t.estado === "error" ? "⚠️ " : "") + (t.progreso || t.estado).replace(/^\d+\|\w+\|/, "");
   $("t-ir").disabled = false;
   if (t.estado !== "hecho" || !t.resultado) return;

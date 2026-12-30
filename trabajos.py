@@ -65,6 +65,7 @@ def listar(uid, limite=40):
         d = dict(f)
         datos = json.loads(d.pop("datos") or "{}")
         d["resultado"] = datos.get("resultado")
+        d["cpu"] = datos.get("cpu")
         out.append(d)
     return out
 
@@ -73,9 +74,38 @@ def _log(tid, texto):
     db.trabajo_set(tid, progreso=texto[-300:])
 
 
+def _vigilar_cpu(pid, tid):
+    """Cada 5 s mide cuánta CPU gasta el proceso (en %% de un núcleo) y la deja en el trabajo: así la interfaz demuestra que sigue vivo."""
+    import time as _t
+    def ticks():
+        try:
+            c = open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()
+            return int(c[11]) + int(c[12])
+        except (OSError, IndexError, ValueError):
+            return None
+    antes, t0 = ticks(), _t.time()
+    while antes is not None:
+        _t.sleep(5)
+        ahora, t1 = ticks(), _t.time()
+        if ahora is None:
+            return
+        pct = int(round((ahora - antes) / os.sysconf("SC_CLK_TCK") / max(0.1, t1 - t0) * 100))
+        antes, t0 = ahora, t1
+        try:
+            fila = db.trabajo_get(tid)
+            if not fila or fila["estado"] != "en curso":
+                return
+            d = fila["datos"]
+            d["cpu"] = pct
+            db.trabajo_set(tid, datos=d)
+        except Exception:
+            return
+
+
 def _ejecutar(cmd, tid, env=None, filtro=None):
     """Lanza un proceso y deja su última línea como progreso. Devuelve (código, todas las líneas)."""
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env, errors="replace")
+    threading.Thread(target=_vigilar_cpu, args=(p.pid, tid), daemon=True).start()
     lineas = []
     for l in p.stdout:
         l = l.rstrip()

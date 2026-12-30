@@ -324,3 +324,5 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
 .prog-texto{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13.5px;color:#eadcf3}
 .prog-texto span:last-child{color:var(--ama);font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (max-width:520px){.prog-paso{font-size:10.5px}.prog-paso b{font-size:18px}}
+.prog-vida{margin-top:6px;font-size:12.5px;color:var(--suave)}
+.prog-vida.baja{color:var(--ama)}
