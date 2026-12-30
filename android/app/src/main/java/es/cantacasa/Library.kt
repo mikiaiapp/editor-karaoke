@@ -59,7 +59,7 @@ object Library {
     }.getOrDefault(emptyList())
 
     fun sync(context: Context, progress: (Int, Int) -> Unit): SyncResult {
-        val result = syncSongs(load(context), { Nas.list(context, it) }, { Nas.read(context, it) }, progress)
+        val result = syncSongs(load(context), { Nas.list(context, it) }, { Nas.read(context, it) }, progress) { Nas.read(context, "_novedades.json") }
         val a = JSONArray()
         result.songs.forEach {
             a.put(
@@ -80,7 +80,8 @@ fun syncSongs(
     previous: List<SongEntry>,
     list: (String) -> List<Entry>,
     read: (String) -> ByteArray,
-    progress: (Int, Int) -> Unit = { _, _ -> }
+    progress: (Int, Int) -> Unit = { _, _ -> },
+    sharedNews: () -> ByteArray? = { null }
 ): SyncResult {
     val known = previous.associateBy { it.path }
     val songs = ConcurrentLinkedQueue<SongEntry>()
@@ -141,7 +142,13 @@ fun syncSongs(
     } finally {
         pool.shutdown()
     }
-    val sorted = songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.toString() })
+    // Las fechas de alta se comparten con la web UltraStar Miki (_novedades.json en la carpeta de canciones): así «Novedades» es igual en las dos
+    val shared = runCatching {
+        val o = JSONObject(String(sharedNews() ?: return@runCatching emptyMap<String, Long>(), Charsets.UTF_8)).getJSONObject("canciones")
+        o.keys().asSequence().associateWith { o.getLong(it) }
+    }.getOrDefault(emptyMap())
+    val sorted = songs.map { s -> shared[s.path]?.let { s.copy(added = it) } ?: s }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.toString() })
     val paths = sorted.mapTo(HashSet()) { it.path }
     return SyncResult(sorted, added.get(), changed.get(), previous.count { it.path !in paths })
 }
