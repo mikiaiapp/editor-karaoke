@@ -30,7 +30,8 @@ const urlMedio = (nombre, fichero) => "/medio/" + encodeURIComponent(nombre) + "
 function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos", "fiesta"]) $("vista-" + v).hidden = v !== nombre;
-  $("f-fiesta").hidden = S.modo !== "karaoke";
+  document.body.dataset.modo = S.modo;
+  $("f-fiesta").hidden = S.modo !== "karaoke"; $("f-azar").hidden = S.modo !== "karaoke"; $("azar").hidden = true;
   const activa = nombre === "editor" ? "canciones" : nombre;
   const sec = nombre === "descargas" ? "descargas" : nombre === "fiesta" ? "karaoke" : (nombre === "canciones" || nombre === "editor") ? S.modo : "";
   const ET = { karaoke: ["🎤", "Karaoke"], descargas: ["⬇️", "Descargas"], fiesta: ["🎉", "Fiesta"], editor: ["✏️", "Editor"] }[sec] || ["🏠", "Inicio"];
@@ -200,6 +201,8 @@ $("f-orden").onclick = () => { S.orden = S.orden === "artista" ? "titulo" : "art
 $("f-artistas").onclick = () => { S.verArtistas = !S.verArtistas; S.artista = null; pintarLista(); };
 $("f-novedades").onclick = async () => { const i = await menuOpciones("🆕 Novedades", NOVEDADES.map((n) => n[0]), NOVEDADES.findIndex((n) => n[1] === S.dias)); if (i !== null) { S.dias = NOVEDADES[i][1]; S.artista = null; pintarLista(); } };
 $("f-fiesta").onclick = () => vista("fiesta");
+$("f-azar").onclick = () => $("azar").click();
+$("f-recargar").onclick = async () => { try { await cargarLista(); } catch (e) { alert(e.message); } };
 $("f-listas").onclick = async () => { const i = await menuOpciones("📋 Listas (marca favoritas con la ★ de cada canción)", LISTAS, S.listaSel); if (i !== null) { S.listaSel = i; S.artista = null; pintarLista(); } };
 $("m-volver").onclick = () => { S.artista = null; pintarLista(); };
 const alElegir = (nombre) => (S.modo === "karaoke" ? Karaoke.preparar(nombre) : abrir(nombre));

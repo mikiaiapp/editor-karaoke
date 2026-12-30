@@ -490,3 +490,16 @@ button.logo:focus:not(:focus-visible){outline:none;box-shadow:none}
 button.logo span{color:#fff;font-weight:800;letter-spacing:.01em}
 button.logo span b{color:#ffd600}
 @media (max-width:520px){button.logo span{display:none!important}}
+
+/* modo Karaoke: igual que la cuadrícula de la app de Android TV (5 columnas, carátula arriba y título y artista centrados debajo) */
+body[data-modo="karaoke"] #rejilla{grid-template-columns:repeat(5,1fr);gap:12px}
+@media (max-width:1100px){body[data-modo="karaoke"] #rejilla{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:820px){body[data-modo="karaoke"] #rejilla{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:560px){body[data-modo="karaoke"] #rejilla{grid-template-columns:repeat(2,1fr)}}
+body[data-modo="karaoke"] .tarjeta-cancion{aspect-ratio:auto;display:flex;flex-direction:column;padding:8px;border-radius:14px;border:3px solid transparent;background:linear-gradient(180deg,rgba(206,147,216,.33),rgba(0,0,0,.13))}
+body[data-modo="karaoke"] .tarjeta-cancion img,body[data-modo="karaoke"] .tarjeta-cancion .sin{height:120px;border-radius:10px;background:#6a1b9a;flex:none}
+body[data-modo="karaoke"] .tarjeta-cancion .pie{position:static;padding:6px 0 0;background:none;text-align:center}
+body[data-modo="karaoke"] .tarjeta-cancion .t{font-size:16px;max-height:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-modo="karaoke"] .tarjeta-cancion .a{font-size:13px;color:#ce93d8}
+body[data-modo="karaoke"] #est-det{display:none}
+#azar[hidden],#f-azar[hidden],#f-fiesta[hidden]{display:none}
