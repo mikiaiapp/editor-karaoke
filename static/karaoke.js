@@ -284,7 +284,7 @@ registerProcessor('captura',Captura);`;
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
   document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
   $("kp-sens").onchange = () => { guardar("ek_kar_sens", $("kp-sens").value); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value; };
-  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; if (K.fiesta) K.fiesta.alSalir(); };
+  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; liberarMicro(); if (K.fiesta) K.fiesta.alSalir(); };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
     try {
@@ -616,8 +616,16 @@ registerProcessor('captura',Captura);`;
     else if (e.key === "ArrowRight" && !K.pausa) { e.preventDefault(); saltar(); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); cambiarDesfase(e.key === "ArrowUp" ? 50 : -50); toastKar("Desfase de la letra: " + (K.desfase > 0 ? "+" : "") + Math.round(K.desfase) + " ms"); }
   });
-  function cerrarJuego() {
+  // El micrófono abierto en el iPhone deja el resto de sonidos casi sin volumen (y la isla dinámica sigue «grabando»): se suelta al terminar
+  function liberarMicro() {
+    if (K.flujo) { K.flujo.getTracks().forEach((t) => t.stop()); K.flujo = null; }
+    if (K.nodo) { try { K.nodo.disconnect(); } catch (e) { /* */ } K.nodo = null; }
+    if (K.ganancia) { try { K.ganancia.disconnect(); } catch (e) { /* */ } K.ganancia = null; }
+    if (K.ctx && K.ctx.state === "running") K.ctx.suspend().catch(() => {});
+  }
+  function cerrarJuego(conservarMicro) {
     mantenerDespierto(false);
+    if (!conservarMicro) liberarMicro();
     K.jugando = false; cancelAnimationFrame(K.raf);
     try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
     $("kar-juego").hidden = true; $("kj-menu").hidden = true; $("kj-final").hidden = true;
@@ -669,9 +677,9 @@ registerProcessor('captura',Captura);`;
       $("kj-editar").disabled = true;
     } catch (e) { $("kj-edit-msg").textContent = "⚠️ " + e.message; }
   };
-  $("kj-repetir").onclick = () => { cerrarJuego(); empezar(); };
+  $("kj-repetir").onclick = () => { cerrarJuego(true); empezar(); };
   $("kj-otra").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.siguiente(); else vista("canciones"); };
   $("kj-fin-salir").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.alSalir(); else vista("inicio"); };
 
-  return {preparar, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
+  return {preparar, liberarMicro, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
 })();

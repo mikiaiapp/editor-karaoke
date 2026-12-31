@@ -39,6 +39,7 @@ function vista(nombre) {
   $("desc-ico").textContent = ET[0]; $("desc-txt").textContent = ET[1]; $("desc-menu").classList.toggle("activa", !!sec);
   document.querySelectorAll("#desc-panel button").forEach((b) => b.classList.toggle("activo", b.dataset.ir === sec));
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
+  if (!(["canciones", "fiesta", "puntos"].includes(nombre) && S.modo === "karaoke") && window.Karaoke) Karaoke.liberarMicro();      // fuera del karaoke no hace falta el micro
   if (nombre !== "editor") $("video").pause();
   if (nombre === "descargas") pintarTrabajos();
   if (nombre === "puntos") cargarPuntos();
