@@ -128,7 +128,8 @@ registerProcessor('captura',Captura);`;
     const fuente = K.ctx.createMediaStreamSource(K.flujo);
     K.nodo = new AudioWorkletNode(K.ctx, "captura", {numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: "explicit"});
     const mudo = K.ctx.createGain(); mudo.gain.value = 0;
-    fuente.connect(K.nodo); K.nodo.connect(mudo); mudo.connect(K.ctx.destination);
+    K.ganancia = K.ctx.createGain(); K.ganancia.gain.value = +($("kp-sens").value || 1);          // sensibilidad del micro (el del iPhone llega muy bajo)
+    fuente.connect(K.ganancia); K.ganancia.connect(K.nodo); K.nodo.connect(mudo); mudo.connect(K.ctx.destination);
     K.canales = (K.flujo.getAudioTracks()[0].getSettings().channelCount) || 1;
     K.hist = {a: new Float32Array(BLOQUE * 2), b: new Float32Array(BLOQUE * 2)};
     K.nodo.port.onmessage = (e) => alBloque(e.data);
@@ -222,6 +223,7 @@ registerProcessor('captura',Captura);`;
         .then((url) => { if (K.nombre !== nombre) return; K.videoUrl = url; $("kp-video-msg").textContent = url ? "🎞️ Vídeo listo." : "⚠️ No se ha podido preparar el vídeo: se canta sin él."; });
     }
     const cv = $("kp-cover"); cv.hidden = !d.medios.cover; if (d.medios.cover) cv.src = urlMedio(nombre, d.medios.cover);
+    $("kp-sens").value = leer("ek_kar_sens", /iPhone|iPad/.test(navigator.userAgent) ? "3" : "1"); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value;
     $("kp-latencia").value = leer("ek_kar_lat", "150"); $("kp-dificultad").value = leer("ek_kar_dif", "2");
     const cant = d.modelo.cantantes || [];
     $("kp-micro2").hidden = !duo;
@@ -281,6 +283,7 @@ registerProcessor('captura',Captura);`;
   }
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
   document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
+  $("kp-sens").onchange = () => { guardar("ek_kar_sens", $("kp-sens").value); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value; };
   $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; if (K.fiesta) K.fiesta.alSalir(); };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
@@ -301,7 +304,7 @@ registerProcessor('captura',Captura);`;
   function empezar() {
     const version = valorActivo("#kp-version"), duo = K.duo;
     const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = duo && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
-    guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_dif", $("kp-dificultad").value);
+    guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_sens", $("kp-sens").value); guardar("ek_kar_dif", $("kp-dificultad").value);
     K.latencia = parseFloat($("kp-latencia").value) || 0; K.tolerancia = +$("kp-dificultad").value; K.version = version;
     K.corta = K.corte !== null && valorActivo("#kp-largo") === "corta"; K.modoLetra = $("kp-letra").value; guardar("ek_kar_letra", K.modoLetra);
     K.desfase = parseFloat(leer("ek_kar_des_" + K.nombre, "0")) || 0;
@@ -363,8 +366,9 @@ registerProcessor('captura',Captura);`;
   async function mantenerDespierto(si) {
     try {
       if (si) {
-        if ("wakeLock" in navigator && !K.wl) { K.wl = await navigator.wakeLock.request("screen"); K.wl.addEventListener("release", () => { K.wl = null; }); }
-        const v = $("kj-despierto"); if (!v.getAttribute("src")) v.src = MINI_VIDEO; v.play().catch(() => {});
+        // El vídeo diminuto solo se usa si no hay Wake Lock: en el iPhone, reproducir otro vídeo mientras se graba puede bajar el volumen del micrófono
+        if ("wakeLock" in navigator) { if (!K.wl) { K.wl = await navigator.wakeLock.request("screen"); K.wl.addEventListener("release", () => { K.wl = null; }); } }
+        else { const v = $("kj-despierto"); if (!v.getAttribute("src")) v.src = MINI_VIDEO; v.play().catch(() => {}); }
       } else {
         if (K.wl) { K.wl.release().catch(() => {}); K.wl = null; }
         $("kj-despierto").pause();
