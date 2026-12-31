@@ -22,6 +22,9 @@ La aplicación se estaba reiniciando (por ejemplo, justo al actualizar). Espera 
 **El botón de micrófono no hace nada / dice que hace falta conexión segura.**
 Los navegadores solo permiten el micro con **HTTPS** o `localhost`. Mira [instalación → HTTPS](instalacion.md#6️⃣-el-micrófono-necesita-https-importante). En la tele no hace falta.
 
+**El iPhone me pregunta por el micrófono cada vez.**
+En Safari: toca **«aA»** en la barra de direcciones → **Configuración del sitio web** → **Micrófono** → **Permitir**. Si abres la app desde el icono de la pantalla de inicio, iOS vuelve a preguntar en cada apertura (es una limitación de Apple); abrirla desde Safari evita el aviso.
+
 **Mis puntos salen muy bajos aunque canto bien.**
 Prueba a subir el **retardo del micrófono** en la pantalla previa (o calibrarlo en la app de la tele), baja la dificultad a *fácil* y comprueba que no hay música de fondo ni eco: el micro debe oír **solo tu voz**.
 
