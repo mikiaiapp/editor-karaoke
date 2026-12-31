@@ -272,7 +272,7 @@ registerProcessor('captura',Captura);`;
   function actualizarCantar() {
     ponerPartes();
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
-    if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso (solo la primera vez)."; return; }
+    if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso." + (/iPhone|iPad/.test(navigator.userAgent) ? " Para que no lo pregunte cada vez: toca «aA» en la barra de Safari → Configuración del sitio web → Micrófono → Permitir (si usas el icono de la pantalla de inicio, iOS lo pregunta siempre)." : " (solo la primera vez)"); return; }
     const falta2 = dosMicros() && K.canales < 2;
     const sinJugador = $("kp-u1").value === NUEVO || $("kp-u1").value === ELIGE;
     b.textContent = "▶ ¡A cantar!"; b.disabled = falta2 || sinJugador;
