@@ -21,6 +21,10 @@ data class Line(val notes: List<Note>) {
 }
 
 class Song(val headers: Map<String, String>, val voices: List<List<Line>>) {
+    /** Tono medio de las notas cantadas (sin libres ni habladas). */
+    fun averagePitch(): Int = voices.flatten().flatMap { it.notes }.filter { it.type == NoteType.NORMAL || it.type == NoteType.GOLDEN }
+        .map { it.pitch }.average().let { if (it.isNaN()) 0 else Math.round(it).toInt() }
+
     val title get() = headers["TITLE"].orEmpty()
     val artist get() = headers["ARTIST"].orEmpty()
     val isDuet get() = voices.size > 1

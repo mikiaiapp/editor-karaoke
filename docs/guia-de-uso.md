@@ -28,6 +28,9 @@ flowchart LR
 - **Canción completa o versión corta** (~2 minutos, corta en la pausa más larga).
 - **Voz original** o **solo música** (si la canción tiene pista instrumental: cantas tú sobre la música).
 - **Letra**: completa, **con huecos** (se oculta una sílaba de cada dos) u **oculta** (aparece al pasar; ideal para retos).
+- **Cantantes** (canciones de un solo cantante): «Dos cantantes: frases alternas» reparte las frases de dos en dos entre los dos micros.
+- **Color**: cada cantante puede tener su color (se recuerda por nombre).
+- **Sensibilidad del micro** (×1 a ×8), en Opciones.
 - **Dificultad**: fácil, normal o difícil (cuánta precisión pide el tono).
 - **Retardo del micrófono**: si tus puntos salen «tarde», ajústalo (150 ms suele ir bien).
 - Pulsa **🎤 Activar el micrófono** (el navegador pedirá permiso la primera vez) y después **▶ ¡A cantar!**. Recuerda: hace falta **HTTPS** o `localhost` (ver [instalación](instalacion.md#6️⃣-el-micrófono-necesita-https-importante)).
@@ -47,7 +50,7 @@ Máximo **10 000**: hasta 9 000 por las **notas** (las doradas cuentan doble) y 
 Desde la pantalla final puedes **✏️ marcar la canción «A editar»** si notaste errores (queda en una cola para el editor).
 
 ### 🏆 Puntos (clasificación)
-Botón **🏆 Puntos** (solo en Karaoke): por **hoy, esta semana, este mes o siempre**, con las actuaciones de cada persona, su media y su mejor canción. Suma lo cantado en la web **y** en la app de Android TV.
+Botón **🏆 Puntos** (solo en Karaoke): por **hoy, esta semana, este mes, este año o siempre**, con las actuaciones de cada persona, su media y su mejor canción. Suma lo cantado en la web **y** en la app de Android TV.
 
 ### 🎉 Fiesta
 1. Pulsa **🎉 Fiesta** y marca **quién juega** (mínimo dos; puedes añadir nombres nuevos).

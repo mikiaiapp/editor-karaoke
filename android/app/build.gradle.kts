@@ -10,8 +10,8 @@ android {
         applicationId = "es.cantacasa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 66
-        versionName = "0.66"
+        versionCode = 68
+        versionName = "0.68"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     compileOptions {

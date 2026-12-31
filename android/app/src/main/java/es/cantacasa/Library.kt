@@ -12,7 +12,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 data class SongEntry(
     val title: String, val artist: String, val genre: String, val language: String,
-    val year: String, val duet: Boolean, val folder: String, val txt: String, val stamp: String = "", val added: Long = 0
+    val year: String, val duet: Boolean, val folder: String, val txt: String, val stamp: String = "", val added: Long = 0,
+    /** Tono medio de la canción (para sugerir las que van con la voz de cada uno); -1 si aún no se ha medido. */
+    val pitch: Int = -1
 ) {
     val path get() = join(folder, txt)
     override fun toString() = "$artist - $title" + (if (duet) "  [dueto]" else "")
@@ -56,7 +58,7 @@ object Library {
             val o = a.getJSONObject(i)
             SongEntry(
                 o.getString("title"), o.getString("artist"), o.getString("genre"), o.getString("language"),
-                o.getString("year"), o.getBoolean("duet"), o.getString("folder"), o.getString("txt"), o.optString("stamp"), o.optLong("added")
+                o.getString("year"), o.getBoolean("duet"), o.getString("folder"), o.getString("txt"), o.optString("stamp"), o.optLong("added"), o.optInt("pitch", -1)
             )
         }
     }.getOrDefault(emptyList())
@@ -76,7 +78,7 @@ object Library {
             a.put(
                 JSONObject().put("title", it.title).put("artist", it.artist).put("genre", it.genre)
                     .put("language", it.language).put("year", it.year).put("duet", it.duet)
-                    .put("folder", it.folder).put("txt", it.txt).put("stamp", it.stamp).put("added", it.added)
+                    .put("folder", it.folder).put("txt", it.txt).put("stamp", it.stamp).put("added", it.added).put("pitch", it.pitch)
             )
         }
         cache(context).writeText(a.toString())
@@ -113,7 +115,7 @@ fun syncSongs(
             val path = join(folder, e.name)
             val old = known[path]
             // Los índices de versiones anteriores no guardaban la marca: se dan por buenos
-            if (old != null && (old.stamp.isEmpty() || old.stamp == e.stamp)) {
+            if (old != null && old.pitch >= 0 && (old.stamp.isEmpty() || old.stamp == e.stamp)) {
                 songs.add(old.copy(stamp = e.stamp))
                 continue
             }
@@ -129,7 +131,8 @@ fun syncSongs(
                     song.title, song.artist, h["GENRE"].orEmpty(), h["LANGUAGE"].orEmpty(),
                     h["YEAR"].orEmpty(), song.isDuet, folder, e.name, e.stamp,
                     // En la primera lectura no hay novedades: todo estaba ya
-                    old?.added ?: if (previous.isEmpty()) 0 else System.currentTimeMillis()
+                    old?.added ?: if (previous.isEmpty()) 0 else System.currentTimeMillis(),
+                    song.averagePitch()
                 )
             )
             if (old == null) added.incrementAndGet() else changed.incrementAndGet()

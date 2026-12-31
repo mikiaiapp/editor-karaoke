@@ -420,7 +420,8 @@ class MainActivity : Activity() {
         if (kind == 1) shown = shown.filter { !it.duet }
         if (kind == 2) shown = shown.filter { it.duet }
         if (songList > 0)
-            shown = songList(shown, songList, favorites(), History.all(this).groupingBy { it.path }.eachCount())
+            shown = songList(shown, songList, favorites(), History.all(this).groupingBy { it.path }.eachCount(),
+                if (songList == 9) voiceCenter(History.all(this), songs, History.recentPlayers(this).firstOrNull().orEmpty()) else null)
         artist?.let { name -> shown = shown.filter { artistKey(it.artist) == artistKey(name) }.sortedBy { sortKey(it.title) } }
         if (showingArtists()) {
             artists = byArtist(shown)

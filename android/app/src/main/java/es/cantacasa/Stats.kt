@@ -96,3 +96,19 @@ fun standings(results: List<Result>, path: String): List<Result> =
 
 /** Ordena por último uso; quien nunca ha cantado conserva su sitio, al final. */
 fun byRecent(players: List<String>, lastUse: (String) -> Long) = players.sortedByDescending(lastUse)
+
+/** Tono medio con el que canta un jugador: media de los tonos de las canciones que ha cantado, ponderada por la puntuación. Null si aún ha cantado poco. */
+fun voiceCenter(results: List<Result>, songs: List<SongEntry>, player: String): Int? {
+    val pitch = songs.filter { it.pitch >= 0 }.associate { it.path to it.pitch }
+    val mine = bestPerSong(results.filter { it.player == player && !it.short }).filter { it.path in pitch && it.score > 0 }
+    if (mine.size < 2) return null
+    return Math.round(mine.sumOf { pitch.getValue(it.path).toDouble() * it.score } / mine.sumOf { it.score }).toInt()
+}
+
+/** Cómo le queda una canción a su voz: -1 grave, 0 a su medida, 1 aguda (a partir de 4 semitonos de diferencia). */
+fun voiceFit(center: Int, pitch: Int): Int = when {
+    pitch < 0 -> 0
+    pitch - center >= 4 -> 1
+    pitch - center <= -4 -> -1
+    else -> 0
+}

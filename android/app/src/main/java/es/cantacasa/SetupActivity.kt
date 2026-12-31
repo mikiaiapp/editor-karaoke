@@ -64,6 +64,14 @@ class SetupActivity : KeyboardActivity() {
         card.addView(text(song.title, 22f, Color.WHITE))
         card.addView(text(song.artist, 16f, 0xFFCE93D8.toInt()))
         card.addView(text(listOf(song.year, song.genre, if (song.duet) "dueto" else "").filter { it.isNotEmpty() }.joinToString(" · "), 13f, Color.LTGRAY))
+        // ¿Cómo le queda la canción a la voz del primer jugador? (según lo que ya ha cantado)
+        voiceCenter(History.all(this), Library.load(this), names[0])?.let { c ->
+            when (voiceFit(c, song.pitch)) {
+                1 -> card.addView(text("⚠️ Aguda para ${names[0]}", 14f, 0xFFFFB74D.toInt()))
+                -1 -> card.addView(text("⚠️ Grave para ${names[0]}", 14f, 0xFFFFB74D.toInt()))
+                else -> if (song.pitch >= 0) card.addView(text("🎯 A la medida de ${names[0]}", 14f, 0xFF81C784.toInt()))
+            }
+        }
         for ((isShort, label) in listOf(false to "🏆 Récord", true to "🏆 Récord corta")) {
             History.best(this, song.path, isShort)?.let { card.addView(text("$label: ${it.score} (${it.player})", 14f, YELLOW)) }
         }

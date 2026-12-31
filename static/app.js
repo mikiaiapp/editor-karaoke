@@ -1172,3 +1172,13 @@ async function vigilarRecorte(id, nombre) {
 }
 $("r-ini").onclick = () => recortar("ini");
 $("r-fin").onclick = () => recortar("fin");
+
+// Tema de Navidad (del 1 de diciembre al 6 de enero): fondo rojo y verde y copos cayendo, como en la app de Android TV
+(function () {
+  const f = new Date(), m = f.getMonth() + 1, d = f.getDate();
+  if (!(m === 12 || (m === 1 && d <= 6))) return;
+  document.body.classList.add("navidad");
+  const nieve = document.createElement("div"); nieve.id = "nieve"; nieve.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 16; i++) { const s = document.createElement("span"); s.textContent = "❄"; s.style.cssText = "left:" + (i * 6.4 + (i % 3) * 2) + "%;animation-delay:" + (-i * 1.3) + "s;animation-duration:" + (9 + (i % 5) * 2) + "s;font-size:" + (12 + (i % 4) * 6) + "px"; nieve.append(s); }
+  document.body.append(nieve);
+})();

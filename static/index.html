@@ -177,7 +177,7 @@
   <div id="vista-puntos" class="vista pagina" hidden>
     <h2>🏆 Puntos</h2>
     <p class="nota">Suma lo cantado en esta web y en la app de karaoke de Android (la versión corta de Android no cuenta).</p>
-    <div class="chips" id="pt-periodo"><button data-p="hoy">Hoy</button><button data-p="semana">Esta semana</button><button data-p="mes">Este mes</button><button data-p="todo" class="sel">Siempre</button></div>
+    <div class="chips" id="pt-periodo"><button data-p="hoy">Hoy</button><button data-p="semana">Esta semana</button><button data-p="mes">Este mes</button><button data-p="anio">Este año</button><button data-p="todo" class="sel">Siempre</button></div>
     <div id="pt-total" class="estado"></div>
     <div id="pt-jugadores"></div>
     <h2 class="sec">🥇 Mejores puntuaciones</h2>
@@ -294,14 +294,16 @@
       <div class="kp-cancion"><img id="kp-cover" alt="" hidden><div><div id="kp-nombre" class="kp-nombre"></div><div id="kp-artista" class="kp-artista"></div><div id="kp-info" class="nota"></div></div></div>
       <div class="kp-micros">
         <div class="kp-micro" id="kp-micro1"><div class="kp-micro-tit"><i class="punto v1"></i> <b>Micro 1</b> <span id="kp-voz1" class="nota"></span></div>
-          <div class="kp-sel"><select id="kp-u1"></select><button id="kp-mas1" title="Añadir un jugador nuevo">➕ Nuevo</button></div></div>
+          <div class="kp-sel"><select id="kp-u1"></select><button id="kp-mas1" title="Añadir un jugador nuevo">➕ Nuevo</button><input type="color" id="kp-col1" title="Color de este cantante" class="kp-col"></div></div>
         <div class="kp-micro" id="kp-micro2" hidden><div class="kp-micro-tit"><i class="punto v2"></i> <b>Micro 2</b> <span id="kp-voz2" class="nota"></span></div>
-          <div class="kp-sel"><select id="kp-u2"></select><button id="kp-mas2" title="Añadir un jugador nuevo">➕ Nuevo</button></div></div>
+          <div class="kp-sel"><select id="kp-u2"></select><button id="kp-mas2" title="Añadir un jugador nuevo">➕ Nuevo</button><input type="color" id="kp-col2" title="Color de este cantante" class="kp-col"></div></div>
       </div>
       <p id="kp-mic-msg" class="nota"></p>
       <p id="kp-video-msg" class="nota"></p>
       <p id="kp-record" class="nota"></p>
       <details class="info" id="kp-opciones"><summary>⚙️ Opciones (sonido, micrófono, retardo y dificultad)</summary>
+        <div class="kp-bloque" id="kp-alterna-fila" hidden><b>👥 Cantantes</b>
+          <select id="kp-alterna"><option value="0">Un cantante</option><option value="1">Dos cantantes: frases alternas</option></select></div>
         <div class="kp-bloque" id="kp-parte-fila" hidden><b>👥 Voces del dúo</b>
           <select id="kp-parte"><option value="0">Las dos voces</option><option value="1">Solo la voz 1</option><option value="2">Solo la voz 2</option></select></div>
         <div class="kp-bloque" id="kp-largo-fila" hidden><b>⏳ Duración</b>

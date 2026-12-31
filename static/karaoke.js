@@ -7,6 +7,7 @@ const Karaoke = (function () {
     nombre: null, modelo: null, medios: {}, ctx: null, flujo: null, nodo: null, canales: 0, fs: 48000, hist: null,
     jugando: false, pausa: false, jug: [], fin: false, ultimoDibujo: 0, ultimaPuntuacion: 0, preparado: false, bps: 20, gap: 0, bpm: 300,
   };
+  const colorDe = (nombre, i) => leer("ek_kar_col_" + nombre, COLORES[i]);
   const COLORES = ["#00e5ff", "#ff4081"];
   const BLOQUE = 1024;
   const CODIGO = `class Captura extends AudioWorkletProcessor{constructor(){super();this.n=0;this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});}
@@ -226,6 +227,7 @@ registerProcessor('captura',Captura);`;
     $("kp-sens").value = leer("ek_kar_sens", /iPhone|iPad/.test(navigator.userAgent) ? "3" : "1"); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value;
     $("kp-latencia").value = leer("ek_kar_lat", "150"); $("kp-dificultad").value = leer("ek_kar_dif", "2");
     const cant = d.modelo.cantantes || [];
+    K.alterna = false; $("kp-alterna").value = "0"; $("kp-alterna-fila").hidden = duo;          // canción de un solo cantante: se puede cantar entre dos, a frases alternas
     $("kp-micro2").hidden = !duo;
     $("kp-voz1").textContent = duo ? "· voz de " + (cant[0] || "la voz 1") : "";
     $("kp-voz2").textContent = duo ? "· voz de " + (cant[1] || "la voz 2") : "";
@@ -256,7 +258,7 @@ registerProcessor('captura',Captura);`;
   }
   function activar(cont, valor) { document.querySelectorAll(cont + " button").forEach((b) => b.classList.toggle("sel", b.dataset.v === valor)); }
   const valorActivo = (cont) => { const b = document.querySelector(cont + " button.sel"); return b ? b.dataset.v : null; };
-  const dosMicros = () => K.duo && $("kp-u2").value !== NADIE && $("kp-u2").value !== NUEVO;
+  const dosMicros = () => (K.duo || K.alterna) && $("kp-u2").value !== NADIE && $("kp-u2").value !== NUEVO;
   // Qué voz canta cada micro en un dúo
   function ponerPartes() {
     const fila = $("kp-parte-fila"), sel = $("kp-parte"), cant = (K.modelo && K.modelo.cantantes) || [], dos = K.duo && dosMicros();
@@ -273,6 +275,7 @@ registerProcessor('captura',Captura);`;
   }
   function actualizarCantar() {
     ponerPartes();
+    $("kp-col1").value = colorDe($("kp-u1").value, 0); $("kp-col2").value = colorDe($("kp-u2").value, 1);
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
     if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso." + (/iPhone|iPad/.test(navigator.userAgent) ? " Para que no lo pregunte cada vez: toca «aA» en la barra de Safari → Configuración del sitio web → Micrófono → Permitir (si usas el icono de la pantalla de inicio, iOS lo pregunta siempre)." : " (solo la primera vez)"); return; }
     const falta2 = dosMicros() && K.canales < 2;
@@ -285,6 +288,8 @@ registerProcessor('captura',Captura);`;
   document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
   $("kp-sens").onchange = () => { guardar("ek_kar_sens", $("kp-sens").value); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value; };
   $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; liberarMicro(); if (K.fiesta) K.fiesta.alSalir(); };
+  [1, 2].forEach((i) => { $("kp-col" + i).oninput = () => guardar("ek_kar_col_" + $("kp-u" + i).value, $("kp-col" + i).value); });
+  $("kp-alterna").onchange = () => { K.alterna = $("kp-alterna").value === "1"; $("kp-micro2").hidden = !K.alterna; actualizarCantar(); };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
     try {
@@ -303,7 +308,7 @@ registerProcessor('captura',Captura);`;
   // ---------- Juego ----------
   function empezar() {
     const version = valorActivo("#kp-version"), duo = K.duo;
-    const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = duo && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
+    const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = (duo || K.alterna) && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
     guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_sens", $("kp-sens").value); guardar("ek_kar_dif", $("kp-dificultad").value);
     K.latencia = parseFloat($("kp-latencia").value) || 0; K.tolerancia = +$("kp-dificultad").value; K.version = version;
     K.corta = K.corte !== null && valorActivo("#kp-largo") === "corta"; K.modoLetra = $("kp-letra").value; guardar("ek_kar_letra", K.modoLetra);
@@ -312,9 +317,10 @@ registerProcessor('captura',Captura);`;
     for (let i = 0; i < n; i++) {
       const parte = $("kp-parte").value;                                  // un micro: «0» las dos voces, «1» o «2»; dos micros: «n» normal, «s» cambiadas, «b» los dos las dos voces
       const voz = !duo ? 0 : (n === 2 ? (parte === "b" ? 0 : parte === "s" ? 2 - i : i + 1) : (+parte || 0));
-      const lineas = lineasDe(K.modelo, voz).filter((l) => !K.corta || l.notas[0].inicio < K.corte);
+      const base = lineasDe(K.modelo, voz);
+      const lineas = (!duo && n === 2 ? base.filter((_, ix) => Math.floor(ix / 2) % 2 === i) : base).filter((l) => !K.corta || l.notas[0].inicio < K.corte);     // sin dúo: las frases se alternan de dos en dos
       const notas = lineas.flatMap((l) => l.notas);
-      K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: COLORES[i], lineas,
+      K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: colorDe(i === 0 ? u1 : u2, i), lineas,
         punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0, sigLinea: 0, media: 0, cuenta: 0, onda: null, razon: 0, msgDesde: 0, racha: 0, mejorRacha: 0, msg: null, msgHasta: 0,
         lo: Math.min(...notas.map((x) => x.tono)) - 1, hi: Math.max(...notas.map((x) => x.tono)) + 1});
     }
@@ -408,6 +414,7 @@ registerProcessor('captura',Captura);`;
   function dibujar(ms, ahora) {
     const [g, W0, H0] = ajustarLienzo();
     g.clearRect(0, 0, W0, H0);
+    if (!K.videoUrl) fondoAnimado(g, W0, H0, ms);
     const ins = K.ins || {t: 0, r: 0, b: 0, l: 0}, W = W0 - ins.l - ins.r, H = H0 - ins.t - ins.b;
     g.save(); g.translate(ins.l, ins.t);
     const n = K.jug.length, des = K.desfase || 0, pulso = msAPulso(ms), area = H / n, t = ms / 1000;
@@ -450,6 +457,16 @@ registerProcessor('captura',Captura);`;
       if (!modo || modo === "completa" || pulso >= nt.fin) return nt.texto;
       return (modo === "huecos" && i % 2 === 0) ? nt.texto : nt.texto.replace(/\S/g, "·");
     });
+  }
+  // Sin vídeo: círculos de colores que palpitan al ritmo de la canción
+  function fondoAnimado(g, W, H, ms) {
+    const fase = ((ms / 1000) * K.bpm / 240) % 1, hue = (ms / 60) % 360;
+    for (let c = 0; c < 7; c++) {
+      const x = W * (0.12 + 0.76 * ((c * 0.381 + ms / 25000) % 1)), y = H * (0.15 + 0.7 * ((c * 0.618) % 1));
+      g.globalAlpha = 0.16; g.fillStyle = "hsl(" + ((hue + c * 50) % 360) + ",80%,55%)";
+      g.beginPath(); g.arc(x, y, H * (0.14 + 0.05 * Math.sin(ms / 900 + c) + 0.08 * (1 - fase)), 0, 6.3); g.fill();
+    }
+    g.globalAlpha = 1;
   }
   function pista(g, j, i, W, area, ahora, ms, pulso, t) {
     if (!j.lineas.length) return;

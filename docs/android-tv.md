@@ -41,7 +41,10 @@ Después pulsa **🔄 Actualizar** para que lea las canciones (la primera vez ta
 - 🎶 Letra **sílaba a sílaba**, barras de notas, **onda de cada micro**, comentarios por frase y **rachas**.
 - 👥 **Uno o dos jugadores** (dúos con dos micros), con **nombre, avatar y color** propio.
 - 🎉 **Modo fiesta** con turnos y canciones al azar y clasificación de la noche.
-- 🏆 **Puntos, récords, logros y ranking anual**.
+- 🏆 **Puntos, récords, logros y ranking anual**, con gráficas por cantante: evolución de las últimas partidas, las que mejor se le dan y **sus 5 canciones más difíciles**.
+- 🎯 **A tu medida:** en *Listas*, «A tu medida» sugiere las canciones cuyo tono va con tu voz (se calcula con lo que ya has cantado); al elegir una canción avisa si es **aguda** o **grave** para ti.
+- 🌙 **Resumen de la noche:** al terminar el modo fiesta, podio, canción más aplaudida y una **foto-recuerdo** (se guarda en la carpeta de canciones como `_fiesta_….png` para compartirla desde el PC).
+- ✏️ **Letra mala:** en el menú de pausa, «Letra mala» manda la canción a la cola de edición de la web.
 - 📚 Carátulas, **artistas con foto**, listas (favoritas, más cantadas, sin probar, Navidad, infantiles, décadas), **novedades**, búsqueda por voz y **escucha previa** del estribillo.
 - 🎚️ **Versión corta**, **voz original o solo música**, **letra completa / con huecos / oculta**, saltar intros, volumen igualado entre canciones.
 - 🔧 **Calibración automática del retardo** y prueba de micrófonos, **sensibilidad** de cada micro (×1 a ×8).

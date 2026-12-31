@@ -174,7 +174,7 @@ def importar_cola_android(uid, raiz_):
                 ya = db.uno("SELECT id FROM cola_edicion WHERE usuario_id=? AND cancion=? AND estado='pendiente'", (uid, nombre))
                 if not ya:
                     db.ejecutar("INSERT INTO cola_edicion(usuario_id,cancion,titulo,artista,marcada_por,nota,fecha) VALUES(?,?,?,?,?,?,?)",
-                                (uid, nombre, str(d.get("title", ""))[:120], str(d.get("artist", ""))[:120], quien, quien + ": marcada desde Android TV", time.time()))
+                                (uid, nombre, str(d.get("title", ""))[:120], str(d.get("artist", ""))[:120], quien, quien + ": " + (str(d.get("note") or "marcada desde Android TV")[:200]), time.time()))
             os.remove(ruta)
         except (OSError, ValueError):
             pass
@@ -573,7 +573,7 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/karaoke/puntos":
             periodo = q.get("p", ["todo"])[0]
             ahora = time.time()
-            desde = {"hoy": ahora - 86400, "semana": ahora - 7 * 86400, "mes": ahora - 30 * 86400}.get(periodo, 0)
+            desde = {"hoy": ahora - 86400, "semana": ahora - 7 * 86400, "mes": ahora - 30 * 86400, "anio": time.mktime((time.localtime().tm_year, 1, 1, 0, 0, 0, 0, 0, -1))}.get(periodo, 0)
             filas = [p for p in puntuaciones_todas(uid) if p["fecha"] >= desde]
             por = {}
             for p in filas:

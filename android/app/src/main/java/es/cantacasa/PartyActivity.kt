@@ -149,9 +149,64 @@ class PartyActivity : KeyboardActivity() {
         val winners = ranking.filter { it.second == ranking.first().second }.joinToString(" y ") { it.first }
         text("🏆 ${if (ranking.first().second > 0) "Gana $winners" else "Fin de la fiesta"}", 30f, YELLOW)
         standings(game)
+        // Podio con las tres primeras posiciones y la canción más aplaudida de la noche
+        game.best?.let { text("👏 Canción más aplaudida: ${it.song} — ${it.player}, ${it.points} puntos", 16f, YELLOW) }
+        val picture = nightPicture(ranking, game.best)
+        action("📸 Guardar la foto-recuerdo en la carpeta de canciones") {
+            kotlin.concurrent.thread {
+                val result = runCatching {
+                    val bytes = java.io.ByteArrayOutputStream().also { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                    Nas.write(this, "_fiesta_${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.png", bytes)
+                }
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (result.isSuccess) "Guardada como _fiesta_….png en la carpeta de canciones: se ve desde el PC para compartirla"
+                        else "No se pudo guardar (¿el usuario del NAS tiene permiso de escritura?)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
         party = null
         song = null
         action("← Volver") { finish() }.requestFocus()
+    }
+
+    /** Imagen cuadrada con el podio, la clasificación y la canción más aplaudida, para guardar y compartir. */
+    private fun nightPicture(ranking: List<Triple<String, Int, Int>>, best: Party.Performance?): android.graphics.Bitmap {
+        val size = 1080
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bitmap)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, size.toFloat(), 0xFF4A148C.toInt(), 0xFF12002B.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, size.toFloat(), size.toFloat(), p)
+        p.shader = null
+        p.textAlign = android.graphics.Paint.Align.CENTER
+        p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        fun write(t: String, y: Float, px: Float, color: Int) { p.textSize = px; p.color = color; c.drawText(t, size / 2f, y, p) }
+        write("🎉 UltraStar Miki · Fiesta", 100f, 56f, YELLOW)
+        write(java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es")).format(java.util.Date()), 150f, 32f, Color.WHITE)
+        // Podio: 2.º, 1.º, 3.º
+        val order = listOf(1, 0, 2).filter { it < ranking.size }
+        val heights = mapOf(0 to 360f, 1 to 270f, 2 to 200f)
+        val medals = listOf("🥇", "🥈", "🥉")
+        val baseY = 720f
+        for ((slot, i) in order.withIndex()) {
+            val x = 190f + (if (order.size == 1) 350f else slot * 350f)
+            val h = heights.getValue(i)
+            p.color = playerColor(ranking[i].first)
+            c.drawRoundRect(x, baseY - h, x + 300f, baseY, 24f, 24f, p)
+            p.textSize = 80f; p.color = Color.WHITE
+            c.drawText(medals[i], x + 150f, baseY - h - 90f + 60f, p)
+            p.textSize = 40f; c.drawText(ranking[i].first.take(14), x + 150f, baseY - h - 100f, p)
+            p.textSize = 48f; p.color = 0xFF12002B.toInt()
+            c.drawText("${ranking[i].second}", x + 150f, baseY - h / 2, p)
+        }
+        // Resto de la clasificación
+        ranking.drop(3).take(4).forEachIndexed { k, r -> write("${k + 4}. ${r.first} — ${r.second} puntos", 790f + k * 44f, 34f, Color.WHITE) }
+        best?.let { write("👏 Más aplaudida: ${it.song.take(40)} (${it.player}, ${it.points})", 1010f, 32f, YELLOW) }
+        return bitmap
     }
 
     @Deprecated("Deprecated in Java")
@@ -160,7 +215,7 @@ class PartyActivity : KeyboardActivity() {
         // Si se sale a media canción el turno no cuenta
         val score = data?.getIntArrayExtra("scores")?.firstOrNull() ?: return
         if (requestCode != SING || resultCode != Activity.RESULT_OK) return
-        party?.score(score)
+        party?.score(score, song?.let { "${it.artist} - ${it.title}" }.orEmpty())
         draw()
         turn()
     }

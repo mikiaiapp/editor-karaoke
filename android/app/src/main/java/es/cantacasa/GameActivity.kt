@@ -407,12 +407,30 @@ class GameActivity : KeyboardActivity(), Choreographer.FrameCallback {
         sync.key("Antes ▶") { shift(100); shifted.text = shiftLabel() }
         val last = row()
         if (skip() != null) last.key("⏭ Saltar") { closeMenu(); jump() }
+        last.key("✏️ Letra mala") { badLyrics() }
         last.key("🏁 Terminar y puntuar") { closeMenu(); finishSong() }
         last.key("✖ Salir") { finish() }
 
         menu = panel
         (view.parent as FrameLayout).addView(panel)
         resume.requestFocus()
+    }
+
+    /** «Letra mala»: manda la canción a la cola de edición de la web (lista «por revisar») sin interrumpir la fiesta. */
+    private fun badLyrics() {
+        val path = intent.getStringExtra("path") ?: return
+        val title = intent.getStringExtra("title").orEmpty()
+        val player = intent.getStringArrayExtra("names")?.firstOrNull().orEmpty()
+        kotlin.concurrent.thread {
+            val result = runCatching {
+                val note = org.json.JSONObject().put("time", System.currentTimeMillis()).put("player", player).put("path", path)
+                    .put("title", title.substringAfter(" - ", title)).put("artist", title.substringBefore(" - ", "")).put("note", "letra mala (marcada cantando)")
+                Nas.write(this, "_cola_edicion_${System.currentTimeMillis()}-${(1000..9999).random()}.json", note.toString().toByteArray(Charsets.UTF_8))
+            }
+            runOnUiThread {
+                android.widget.Toast.makeText(this, if (result.isSuccess) "Letra mala anotada: irá a la cola de edición" else "No se pudo anotar (¿permiso de escritura en el NAS?)", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun closeMenu() {

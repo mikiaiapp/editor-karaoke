@@ -6,6 +6,10 @@ class Party(val players: List<String>) {
     private val sung = players.associateWith { 0 }.toMutableMap()
     private val used = HashSet<String>()
     private var turn = 0
+    /** Cada canción cantada en la noche, para saber cuál fue la más aplaudida. */
+    class Performance(val player: String, val song: String, val points: Int)
+    val performances = mutableListOf<Performance>()
+    val best get() = performances.maxByOrNull { it.points }
 
     val player get() = players[turn % players.size]
     val round get() = turn / players.size + 1
@@ -20,7 +24,8 @@ class Party(val players: List<String>) {
         return left.randomOrNull()?.also { used.add(id(it)) }
     }
 
-    fun score(points: Int) {
+    fun score(points: Int, song: String = "") {
+        performances.add(Performance(player, song, points))
         this.points[player] = this.points.getValue(player) + points
         sung[player] = sung.getValue(player) + 1
         turn++

@@ -131,9 +131,11 @@ class HistoryActivity : KeyboardActivity() {
             val crown = if (standings(results, r.path).first().player == name) "👑 " else ""
             r to "$crown${r.score}"
         })
-        if (best.size > 8) {
-            heading("💪 Para mejorar")
-            cards(best.drop(8).takeLast(4).reversed().map { it to it.score.toString() })
+        // Las más difíciles: la media más baja de las canciones que ha cantado (a partir de 3 canciones)
+        if (best.size >= 3) {
+            heading("💪 Tus 5 canciones más difíciles")
+            val hard = mine.groupBy { it.path }.map { (_, r) -> r.maxByOrNull { it.time }!! to r.sumOf { it.score } / r.size }.sortedBy { it.second }.take(5)
+            cards(hard.map { (r, average) -> r to "media $average" })
         }
     }
 
