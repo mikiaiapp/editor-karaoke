@@ -10,6 +10,7 @@
   <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-app%20incluida-3DDC84?logo=android&logoColor=white">
   <img alt="Formato" src="https://img.shields.io/badge/formato-UltraStar-ffd600">
   <img alt="Idioma" src="https://img.shields.io/badge/idioma-espa%C3%B1ol-d81b60">
+  <img alt="Licencia" src="https://img.shields.io/badge/licencia-MIT-green">
 </p>
 
 ---
@@ -101,6 +102,10 @@ flowchart LR
 ├── Dockerfile · docker-compose.yml
 └── tests/                         Pruebas automáticas
 ```
+
+## 📄 Licencia
+
+Código bajo licencia **MIT** (ver [LICENSE](LICENSE)): puedes usarlo, copiarlo y modificarlo libremente, también para compartirlo. Las herramientas que instala o usa (Whisper, Demucs, yt-dlp, ffmpeg, VLC…) tienen sus propias licencias.
 
 ## 🤝 Importante
 
