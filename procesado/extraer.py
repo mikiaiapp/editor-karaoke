@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+import letra
+
 
 
 def lock(path):
@@ -79,12 +81,16 @@ def normal(word):
     return "".join(c for c in text if c.isalnum())
 
 
-def read_lyrics(path):
-    """Letra escrita a mano: una frase por línea y, en dúos, marcas [Nombre] o [ambos] al principio."""
+def read_lyrics(path, report=None):
+    """Letra escrita a mano: una frase por línea y, en dúos, marcas [Nombre] o [ambos] al principio. Antes se limpia (encabezados de sección
+    como [Estribillo], repeticiones «x2»); si se pasa `report` (un dict) se rellena con lo que se ha tocado."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         text = path.read_text(encoding="cp1252")
+    text, info = letra.limpiar(text)
+    if report is not None:
+        report.update(info)
     lines, singers, who = [], [], None
     for raw in text.splitlines():
         line = raw.strip()
@@ -493,7 +499,11 @@ def process(video, tools):
     print(" 2/4 transcribiendo la letra")
     heard, language = tools.transcribe(speech, samples, language)
     lyrics_file = video.with_name(video.stem + ".letra.txt")
-    lines, tags = read_lyrics(lyrics_file) if lyrics_file.exists() else ([], [])
+    cleaned = {}
+    lines, tags = read_lyrics(lyrics_file, cleaned) if lyrics_file.exists() else ([], [])
+    if lines:
+        print(f"   letra escrita: {len(lines)} frases" + (f", {len(cleaned['secciones'])} encabezados de sección quitados" if cleaned.get("secciones") else "")
+              + (f", {cleaned['repeticiones']} repeticiones (x2) expandidas" if cleaned.get("repeticiones") else ""))
     if not heard:
         raise RuntimeError("no se ha reconocido ninguna letra")
     heard = trim(heard, samples)

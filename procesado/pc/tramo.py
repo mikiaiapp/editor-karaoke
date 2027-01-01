@@ -142,13 +142,19 @@ def main():
             progreso(100, "hecho", "sin letra en ese tramo")
             return 0
         progreso(95, "tono", "sacando el tono de cada sílaba")
-        acierto = None
+        acierto, coincide, informe_letra = None, [], {}
         if a.letra:
             # letra buena pegada: los tiempos salen de lo que se oye y el texto es el escrito (las palabras no oídas se reparten en el hueco)
-            lineas_letra, _ = E.read_lyrics(a.letra)
+            informe_letra = {}
+            lineas_letra, _ = E.read_lyrics(a.letra, informe_letra)
             if not lineas_letra:
                 raise SystemExit("La letra pegada está vacía.")
             frases, acierto = E.align(lineas_letra, palabras)
+            # por frase: qué parte de sus palabras se oyó de verdad cerca del instante asignado (las demás se repartieron en el hueco)
+            for f in frases:
+                ok = sum(1 for s0, _e, w in f["words"] if any(E.normal(h[2]) == E.normal(w) and abs(h[0] - s0) < 0.8 for h in palabras))
+                f["coincide"] = round(100 * ok / max(1, len(f["words"])))
+            coincide = [f["coincide"] for f in frases]
         else:
             frases = E.split_phrases(palabras, 0.7)
         for f in frases:
@@ -161,7 +167,10 @@ def main():
         dur = max(1, int(round(((ini0 + n["b"]) * 1000 - modelo["gap"]) / beat)) - ini - 1)
         lineas.setdefault(n["line"], []).append({"t": ":", "ini": ini, "dur": dur, "tono": int(n["tone"]), "txt": n["text"]})
     res = [{"voz": 1, "notas": ns, "corte": None} for _, ns in sorted(lineas.items())]
-    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma, "acierto": None if acierto is None else round(acierto)}, ensure_ascii=False), encoding="utf-8")
+    if coincide:
+        for (idx, _ns), l in zip(sorted(lineas.items()), res):
+            l["coincide"] = coincide[idx] if idx < len(coincide) else None
+    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma, "acierto": None if acierto is None else round(acierto), "informe_letra": informe_letra}, ensure_ascii=False), encoding="utf-8")
     progreso(100, "hecho", "hecho: %d frases" % len(res) + ("" if acierto is None else " (%d %% de la letra coincide con lo que se oye)" % acierto))
     return 0
 

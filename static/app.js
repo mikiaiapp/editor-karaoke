@@ -736,6 +736,30 @@ $("or-ir").onclick = revisarOrtografia;
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
 $("t-ini").onclick = () => { $("t-ini-v").value = tiempoVideo(); };
 $("t-fin").onclick = () => { $("t-fin-v").value = tiempoVideo(); };
+// Análisis de la letra pegada o subida: se limpia y se comprueba antes de alinearla
+let temporizadorLetra = null;
+async function analizarLetra() {
+  const letra = $("t-letra").value.trim(), caja = $("t-letra-informe");
+  if (!letra) { caja.hidden = true; return; }
+  try {
+    const r = await api("/api/letra/analizar", {c: S.nombre, letra});
+    caja.hidden = false; caja.replaceChildren(
+      el("div", {textContent: (r.ok ? "📝 " + r.lineas + " frases · " + r.palabras + " palabras" : "⚠️ Letra vacía") + (r.parecido != null ? " · coincide un " + r.parecido + " % con la letra actual" : "")}),
+      ...r.avisos.map((a) => el("div", {className: "av", textContent: "⚠️ " + a})));
+    if (r.ok && !r.avisos.length) caja.append(el("div", {textContent: "✅ Todo en orden: lista para alinear."}));
+  } catch (e) { caja.hidden = false; caja.textContent = "⚠️ " + e.message; }
+}
+$("t-letra").addEventListener("input", () => { clearTimeout(temporizadorLetra); temporizadorLetra = setTimeout(analizarLetra, 700); });
+$("t-letra-archivo").onclick = () => $("t-letra-file").click();
+$("t-letra-file").onchange = async () => {
+  const f = $("t-letra-file").files[0]; $("t-letra-file").value = "";
+  if (!f) return;
+  if (f.size > 200000) { alert("El archivo es demasiado grande para ser una letra."); return; }
+  const b = await f.arrayBuffer();
+  let t = new TextDecoder("utf-8").decode(b);
+  if (t.includes("\ufffd")) t = new TextDecoder("windows-1252").decode(b);          // letras antiguas en ANSI
+  $("t-letra").value = t.replace(/^\ufeff/, ""); $("t-letra-caja").open = true; analizarLetra();
+};
 $("t-toda").onclick = () => { $("t-ini-v").value = 0; $("t-fin-v").value = Math.round($("video").duration * 10) / 10 || ""; };
 $("t-ir").onclick = async () => {
   const ini = parseFloat($("t-ini-v").value), fin = parseFloat($("t-fin-v").value);
@@ -766,7 +790,12 @@ async function vigilarTramo() {
     + (res.acierto != null ? " · " + res.acierto + " % de tus palabras coincide con lo que se oye" + (res.acierto < 50 ? " (poco: comprueba que es la letra de esta versión y el tramo)" : "") : "") : "";
   const ol = $("t-frases");
   ol.replaceChildren();
-  res.lineas.forEach((l) => ol.append(el("li", {textContent: reloj(t0(l)) + "  " + textoLinea(l)})));
+  res.lineas.forEach((l) => {
+    const dudosa = l.coincide != null && l.coincide < 50;
+    ol.append(el("li", {textContent: (dudosa ? "⚠️ " : "") + reloj(t0(l)) + "  " + textoLinea(l) + (l.coincide != null ? "  (" + l.coincide + " % oído)" : ""), className: dudosa ? "dudosa" : "", title: dudosa ? "Casi no se oye esta frase en el audio en ese punto: el tiempo es una estimación, revísalo" : ""}));
+  });
+  const sin = res.lineas.filter((l) => l.coincide != null && l.coincide < 50).length;
+  if (sin) $("t-resumen").textContent += " · ⚠️ " + sin + " frase" + (sin > 1 ? "s" : "") + " con el tiempo estimado (poco oído en el audio)";
 }
 $("t-aplicar").onclick = () => {
   const r = S.tramo && S.tramo.resultado;
@@ -776,7 +805,7 @@ $("t-aplicar").onclick = () => {
   const cuenta = {};
   quita.forEach((l) => { cuenta[l.voz] = (cuenta[l.voz] || 0) + 1; });
   const voz = +(Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0] || 1);
-  S.modelo.lineas = S.modelo.lineas.filter((l) => !quita.includes(l)).concat(r.lineas.map((l) => Object.assign(l, {voz: S.modelo.cantantes ? voz : 1})));
+  S.modelo.lineas = S.modelo.lineas.filter((l) => !quita.includes(l)).concat(r.lineas.map((l) => { delete l.coincide; return Object.assign(l, {voz: S.modelo.cantantes ? voz : 1}); }));
   S.modelo.lineas.sort((a, b) => t0(a) - t0(b));
   pintarLineas();
   $("t-resultado").hidden = true; S.tramo.resultado = null;

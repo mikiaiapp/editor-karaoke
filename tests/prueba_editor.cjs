@@ -15,6 +15,7 @@ w.fetch = async (url, op) => {
   llamadas.push((op && op.method || "GET") + " " + url);
   const J = (d, ok = true) => ({ok, status: ok ? 200 : 500, json: async () => d, arrayBuffer: async () => new ArrayBuffer(8)});
   if (url.startsWith("/api/cancion?")) return J({modelo, medios: {mp3: "a.mp3", cover: "c.jpg"}});
+  if (url === "/api/letra/analizar") return J({ok: true, lineas: 4, palabras: 12, parecido: 20, avisos: ["Se han quitado 1 encabezados de sección ([Coro])."], secciones: ["[Coro]"], repeticiones: 0});
   if (url === "/api/ortografia") return J({idioma: "es", dudosas: {amoor: ["amor"]}});
   if (url === "/api/repartir") { const b = JSON.parse(op.body); return J({notas: b.notas.map((n, i) => Object.assign({}, n, {txt: i ? "mío" : b.texto.split(" ")[0] + " "}))}); }
   if (url === "/api/revision") return J({total: 5, revisadas: 1, con_problemas: 1, pendientes: [{nombre: "x", titulo: "X", artista: "Y", cover: null, puntos: 40, motivos: ["un hueco largo sin letra"]}]});
@@ -38,6 +39,8 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     ok("datos de la canción rellenados", d.getElementById("dt-titulo").value === "Hijo de la luna" && d.getElementById("dt-anio").value === "");
     d.getElementById("dt-anio").value = "19a86 x"; d.getElementById("dt-anio").dispatchEvent(new w.Event("change"));
     ok("año solo cifras y se anota en el modelo", d.getElementById("dt-anio").value === "1986" && w.eval('cabecera("YEAR")') === "1986");
+    d.getElementById("t-letra").value = "[Coro]\nhola"; await w.eval("analizarLetra()"); await esperar(10);
+    ok("la letra pegada se analiza y muestra el informe con avisos", !d.getElementById("t-letra-informe").hidden && d.querySelectorAll("#t-letra-informe .av").length === 1);
     await w.eval("revisarOrtografia()"); await esperar(20);
     ok("ortografía marca frases y lista palabra con sugerencia", d.querySelectorAll("#lineas li.orto").length === 3 && d.querySelectorAll(".or-sug").length === 1);
     d.querySelector(".or-sug").click(); await esperar(80);

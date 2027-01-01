@@ -22,6 +22,7 @@ import passkeys
 import trabajos
 import ultrastar as u
 import youtube
+from procesado import letra as letra_mod
 
 DATOS = os.environ.get("DATA_DIR", "/data")
 PUERTO = int(os.environ.get("PORT", "8097"))
@@ -971,6 +972,13 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/letra/analizar":
+            txt = txt_de(uid, d.get("c", ""))
+            if not txt:
+                raise ValueError("canción no encontrada")
+            modelo = u.leer_fichero(txt)[0]
+            actual = " ".join("".join(n["txt"] for n in l["notas"]) for l in modelo["lineas"])
+            return self._json(letra_mod.analizar(str(d.get("letra") or "")[:40000], actual))
         if ruta == "/api/ortografia":
             palabras = [str(p)[:40] for p in (d.get("palabras") or [])[:3000]]
             ign = [f["palabra"] for f in db.q("SELECT palabra FROM orto_ignoradas WHERE usuario_id=?", (uid,))]
