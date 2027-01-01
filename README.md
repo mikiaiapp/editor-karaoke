@@ -56,6 +56,7 @@ flowchart LR
 ## ✨ Lo mejor
 
 - 🎶 **Letra sílaba a sílaba**, notas doradas con destellos, onda de cada micro, comentarios por frase y rachas 🔥.
+- 🔤 **Revisión ortográfica de la letra** con sugerencias de un clic (español, inglés, italiano, portugués y alemán; los diccionarios se descargan la primera vez).
 - 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
 - 📝 **Pega la letra buena y se alinea con el audio** (en el editor, sin corregir frase a frase).

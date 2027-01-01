@@ -548,3 +548,6 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 .dt-cuerpo{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}.dt-cover-caja{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.dt-cover-caja img{width:120px;height:120px;object-fit:cover;border-radius:14px;border:2px solid var(--borde)}
 .dt-campos{flex:1;min-width:220px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.dt-campos label{display:flex;flex-direction:column;font-size:.85em;gap:2px}
 .dt-busqueda{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.dt-op{display:flex;flex-direction:column;align-items:center;width:104px;padding:4px;gap:2px}.dt-op img{width:96px;height:96px;object-fit:cover;border-radius:10px}.dt-op small{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.7em}
+
+#lineas li.orto .texto{box-shadow:inset 0 -3px 0 #ffab40}
+.or-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde)}.or-sug{background:#ff4081;color:#fff}

@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import auth
 import db
 import herramientas
+import ortografia
 import passkeys
 import trabajos
 import ultrastar as u
@@ -970,6 +971,21 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/ortografia":
+            palabras = [str(p)[:40] for p in (d.get("palabras") or [])[:3000]]
+            ign = [f["palabra"] for f in db.q("SELECT palabra FROM orto_ignoradas WHERE usuario_id=?", (uid,))]
+            try:
+                r = ortografia.revisar(str(d.get("idioma") or ""), palabras, ign)
+            except ImportError:
+                return self._json({"error": "Falta el corrector (spylls): hay que redesplegar el servidor con la versión nueva"}, 503)
+            except OSError as e:
+                return self._json({"error": "No se ha podido descargar el diccionario: %s" % e}, 502)
+            return self._json(r)
+        if ruta == "/api/ortografia/ignorar":
+            w = ortografia.limpiar(str(d.get("palabra", ""))).lower()[:40]
+            if w:
+                db.ejecutar("INSERT OR IGNORE INTO orto_ignoradas(usuario_id,palabra) VALUES(?,?)", (uid, w))
+            return self._json({"ok": True})
         if ruta == "/api/revision/marcar":
             if not carpeta_segura(uid, d.get("c", "")):
                 raise ValueError("canción no encontrada")

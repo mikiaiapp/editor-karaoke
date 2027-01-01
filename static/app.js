@@ -290,6 +290,7 @@ async function abrir(nombre) {
   $("guardar").disabled = !!S.modelo.relativo;
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
   if (!S.revCargada) { S.revCargada = true; cargarRevision(); } else avisoRevision();
+  S.orto = {}; $("or-lista").replaceChildren(); $("or-estado").textContent = ""; $("orto").open = false;
   $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
   medirBarra();
   ajustarDuo();
@@ -678,6 +679,57 @@ $("dt-archivo").onchange = () => {
   im.onerror = () => { $("dt-estado").textContent = "⚠️ No se ha podido leer esa imagen."; };
   im.src = url;
 };
+
+// ---------- Revisión ortográfica ----------
+const PALABRA = /[\p{L}\p{M}'’]+(?:-[\p{L}\p{M}]+)*/gu;
+S.orto = {};
+function sospechosas() { return Object.keys(S.orto); }
+function marcarOrtografia() {
+  [...$("lineas").children].forEach((li, i) => {
+    const l = S.modelo.lineas[i], malas = l ? (textoLinea(l).match(PALABRA) || []).filter((w) => S.orto[w]) : [];
+    li.classList.toggle("orto", malas.length > 0);
+    li.querySelector(".texto").title = malas.length ? "⚠️ Dudosas: " + malas.join(", ") : "";
+  });
+}
+async function revisarOrtografia() {
+  if (!S.modelo) return;
+  const palabras = [...new Set(S.modelo.lineas.flatMap((l) => textoLinea(l).match(PALABRA) || []))];
+  const idioma = $("or-idioma").value || cabecera("LANGUAGE") || "Español";
+  $("or-estado").textContent = "⏳ Revisando " + palabras.length + " palabras…"; $("or-ir").disabled = true;
+  try {
+    const r = await api("/api/ortografia", {idioma, palabras});
+    if (!r.idioma) { $("or-estado").textContent = "No hay diccionario para «" + idioma + "»: elige otro idioma arriba."; S.orto = {}; pintarOrto(); return; }
+    S.orto = r.dudosas; pintarOrto();
+    $("or-estado").textContent = sospechosas().length ? "⚠️ " + sospechosas().length + " palabras dudosas de " + palabras.length : "✅ No hay palabras dudosas (" + palabras.length + " revisadas).";
+  } catch (e) { $("or-estado").textContent = "⚠️ " + e.message; } finally { $("or-ir").disabled = false; }
+}
+function pintarOrto() {
+  const cont = $("or-lista"); cont.replaceChildren();
+  sospechosas().forEach((w) => {
+    const donde = S.modelo.lineas.map((l, i) => (textoLinea(l).match(PALABRA) || []).includes(w) ? i + 1 : null).filter(Boolean);
+    const fila = el("div", {className: "or-fila"}, el("b", {textContent: w}), el("small", {textContent: " frase" + (donde.length > 1 ? "s " : " ") + donde.slice(0, 6).join(", ") + (donde.length > 6 ? "…" : "")}));
+    S.orto[w].forEach((sug) => { const b = el("button", {type: "button", className: "or-sug", textContent: sug, title: "Cambiar «" + w + "» por «" + sug + "» en todas las frases"}); b.onclick = () => aplicarSugerencia(w, sug); fila.append(b); });
+    const ir = el("button", {type: "button", textContent: "👁 Ver", title: "Ir a la primera frase"}); ir.onclick = () => { const li = $("lineas").children[donde[0] - 1]; if (li) { li.scrollIntoView({block: "center"}); irA(t0(S.modelo.lineas[donde[0] - 1])); } };
+    const ok = el("button", {type: "button", textContent: "✔ Está bien", title: "No volver a marcarla en ninguna canción"}); ok.onclick = async () => { try { await api("/api/ortografia/ignorar", {palabra: w}); } catch (e) { /* */ } delete S.orto[w]; pintarOrto(); };
+    fila.append(ir, ok); cont.append(fila);
+  });
+  marcarOrtografia();
+}
+async function aplicarSugerencia(mala, buena) {
+  const esc = mala.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp("(?<![\\p{L}\\p{M}'’-])" + esc + "(?![\\p{L}\\p{M}'’-])", "gu");
+  const lis = [...$("lineas").children];
+  for (let i = 0; i < S.modelo.lineas.length; i++) {
+    const viejo = textoLinea(S.modelo.lineas[i]);
+    if (!new RegExp(re.source, "u").test(viejo)) continue;
+    const input = lis[i].querySelector(".texto");
+    input.value = viejo.replace(re, (m) => (m[0] !== m[0].toLowerCase() && buena[0] === buena[0].toLowerCase() ? buena[0].toUpperCase() + buena.slice(1) : buena));
+    await corregirTexto(i, input);
+  }
+  delete S.orto[mala]; pintarOrto();
+  $("or-estado").textContent = "✅ «" + mala + "» → «" + buena + "». Revisa y guarda (Ctrl+Z deshace).";
+}
+$("or-ir").onclick = revisarOrtografia;
 
 // ---------- Reconocer de nuevo un tramo ----------
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
