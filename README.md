@@ -64,6 +64,7 @@ flowchart LR
 - 🎤 **Voces del dúo por el timbre**: distingue a los dos cantantes por su voz y reparte cada frase entre voz 1, voz 2 o ambos.
 - 🎯 **Afinado de entradas**: tras pegar una letra, cada frase se ajusta a donde empieza y acaba de verdad la voz (canción − instrumental); también como botón para cualquier canción.
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
+- ⏱️ **Letras sincronizadas (LRC)** como puntos de partida del alineado: las frases que no se oyen bien entran donde dice el LRC.
 - 🔎 **Buscador de letras en internet** (LRCLIB, gratuito y sin clave): eliges el resultado y se carga en el editor.
 - 📝 **Pega o sube la letra buena (.txt) y se alinea con el audio**: antes se limpia y se analiza (secciones, repeticiones, acordes, parecido con la canción) y, si los encabezados nombran a los cantantes (`[Verse 1: The Weeknd]`), reparte las voces del dúo y después marca las frases que casi no se oyen.
 - 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.

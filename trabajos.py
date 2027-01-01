@@ -259,7 +259,7 @@ def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
                 m = re.match(r"^(\d+\|\w+\|)(.*)$", p)
                 _log(t["id"], m[1] + "🖥️ en el PC: " + m[2] if m else "🖥️ en el PC: " + p)
     finally:
-        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar", ".letra.tmp", ".frases.tmp"):
+        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar", ".letra.tmp", ".frases.tmp", ".lrc.tmp"):
             try:
                 os.remove(ruta(ext))
             except OSError:
@@ -290,6 +290,11 @@ def _alinear_letra_en_servidor(d, res):
     if not lineas:
         raise RuntimeError("La letra pegada está vacía.")
     frases, acierto = L.alinear(lineas, oidas)
+    informe_lrc = None
+    if d.get("lrc"):                                              # letra sincronizada: las frases mal oídas se colocan donde dice el LRC
+        anclas = L.anclas_de(lineas, L.leer_lrc(d["lrc"]), bool(d.get("coros")))
+        recolocadas, desfase = L.ajustar_con_lrc(frases, anclas, oidas)
+        informe_lrc = {"recolocadas": recolocadas, "ancladas": sum(1 for x in anclas if x is not None), "desfase": round(desfase, 2)}
     beat = 15000.0 / bpm
     salida, anterior = [], 1
     duo = len(cantantes) == 2 and any(f["who"] for f in frases)
@@ -313,7 +318,7 @@ def _alinear_letra_en_servidor(d, res):
                 voz = anterior = f["who"] if f["who"] in (1, 2, 3) else anterior
             salida.append({"voz": voz, "notas": notas, "corte": None, "coincide": round(100 * bien / max(1, len(f["words"])))})
     return {"lineas": salida, "palabras": len(oidas), "ini": res.get("ini", 0), "fin": res.get("fin", 0), "idioma": res.get("idioma"), "acierto": round(acierto), "cantantes": cantantes if duo else None,
-            "informe_letra": L.limpiar(d["letra"], bool(d.get("coros")))[1],
+            "informe_letra": dict(L.limpiar(d["letra"], bool(d.get("coros")))[1], **({"lrc": informe_lrc} if informe_lrc else {})),
             "aviso": "El programa del PC es de una versión antigua (no conoce la letra pegada): la letra se ha alineado en el servidor sobre lo que el PC oyó, y el tono de las palabras no oídas es aproximado. Vuelve a ejecutar Instalar_automatico.bat en el PC para el alineado completo."}
 
 
@@ -324,6 +329,8 @@ def _tramo_remoto(t, aj):
     if d.get("letra"):
         pedido["letra"] = d["letra"]
         pedido["coros"] = bool(d.get("coros"))
+        if d.get("lrc"):
+            pedido["lrc"] = d["lrc"]
     res = _pedido_remoto(t, aj, pedido, 180)
     if d.get("letra") and "acierto" not in res:
         res = _alinear_letra_en_servidor(d, res)
@@ -410,12 +417,17 @@ def _tramo(t):
         letra = os.path.join(DATOS, "procesado", "letra_%d.txt" % t["id"])
         open(letra, "w", encoding="utf-8").write(d["letra"])
         cmd += ["--letra", letra] + (["--con-coros"] if d.get("coros") else [])
+        if d.get("lrc"):
+            lrc_f = os.path.join(DATOS, "procesado", "lrc_%d.txt" % t["id"])
+            open(lrc_f, "w", encoding="utf-8").write(d["lrc"])
+            cmd += ["--lrc", lrc_f]
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
     if letra:
-        try:
-            os.remove(letra)
-        except OSError:
-            pass
+        for f in (letra, os.path.join(DATOS, "procesado", "lrc_%d.txt" % t["id"])):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
     if codigo != 0 or not os.path.exists(salida):
         raise RuntimeError("; ".join(l for l in lineas[-3:] if l.strip())[:300] or "falló el reconocimiento")
     res = json.load(open(salida, encoding="utf-8"))

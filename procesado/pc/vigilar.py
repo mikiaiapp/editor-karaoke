@@ -126,6 +126,10 @@ def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note
                 letra = carpeta / f"{ident}.letra.tmp"
                 letra.write_text(d["letra"], encoding="utf-8")
                 cmd += ["--letra", str(letra)]
+            if d.get("lrc"):
+                lrc = carpeta / f"{ident}.lrc.tmp"
+                lrc.write_text(d["lrc"], encoding="utf-8")
+                cmd += ["--lrc", str(lrc)]
             if d.get("coros"):
                 cmd += ["--con-coros"]
             if d.get("modelo"):

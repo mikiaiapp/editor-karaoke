@@ -217,6 +217,74 @@ def alinear(lineas, oidas, actividad=None):
     return frases, 100 * acierto / max(1, len(escritas))
 
 
+RE_LRC = re.compile(r"\[(\d+):(\d{1,2}(?:[.,]\d+)?)\]")
+
+
+def leer_lrc(texto):
+    """[(segundos, texto)] de una letra sincronizada (LRC: «[01:23.45] frase»), ordenada por tiempo; admite varias marcas en una línea."""
+    res = []
+    for linea in texto.replace("\r", "").split("\n"):
+        marcas = list(RE_LRC.finditer(linea))
+        if not marcas:
+            continue
+        frase = linea[marcas[-1].end():].strip()
+        for m in marcas:
+            res.append((int(m.group(1)) * 60 + float(m.group(2).replace(",", ".")), frase))
+    return sorted(res, key=lambda x: x[0])
+
+
+def anclas_de(lineas, lrc, conservar_coros=False):
+    """Para cada línea de la letra ([(quién, palabras)]) el instante del LRC en que empieza, o None. Se casan las líneas por su texto (sin tildes ni
+    signos, tras la misma limpieza), así que vale aunque la letra pegada traiga encabezados o coros de más o de menos."""
+    mias = [normal(" ".join(ws)) for _, ws in lineas]
+    theirs, tiempos = [], []
+    for t, txt in lrc:
+        limpio, _ = limpiar(txt, conservar_coros)
+        clave = normal(limpio.replace("\n", " "))
+        if clave:
+            theirs.append(clave)
+            tiempos.append(t)
+    anclas = [None] * len(mias)
+    m = difflib.SequenceMatcher(None, mias, theirs, autojunk=False)
+    for op, a, b, c, d in m.get_opcodes():
+        if op == "equal" or (op == "replace" and b - a == d - c):        # mismo texto, o líneas parecidas en el mismo sitio
+            for k in range(b - a):
+                anclas[a + k] = tiempos[c + k]
+    return anclas
+
+
+def ajustar_con_lrc(frases, anclas, oidas):
+    """Las frases que casi no se han oído (menos del 60 %% de sus palabras localizadas) se colocan donde dice el LRC, más el desfase global
+    (mediana de lo que se separan del LRC las frases bien oídas). Dentro de la frase, las palabras se reparten por sus letras hasta la siguiente
+    ancla como mucho. Devuelve (frases recolocadas, desfase en s). Modifica `frases`."""
+    buenas = []
+    for f in frases:
+        ok = sum(1 for s0, _e, w in f["words"] if any(normal(h[2]) == normal(w) and abs(h[0] - s0) < 0.8 for h in oidas))
+        buenas.append(ok / max(1, len(f["words"])))
+    difs = sorted(f["words"][0][0] - a for f, a, c in zip(frases, anclas, buenas) if a is not None and c >= 0.6 and f["words"])
+    delta = max(-8.0, min(8.0, difs[len(difs) // 2])) if len(difs) >= 3 else 0.0
+    cambiadas = 0
+    for i, (f, a, c) in enumerate(zip(frases, anclas, buenas)):
+        if a is None or c >= 0.6 or not f["words"]:
+            continue
+        ini = a + delta
+        siguiente = next((anclas[k] + delta for k in range(i + 1, len(anclas)) if anclas[k] is not None), None)
+        largo = len(" ".join(w for _, _, w in f["words"]))
+        fin = ini + max(2.0, 0.12 * largo + 1.0)
+        if siguiente is not None:
+            fin = min(fin, siguiente - 0.1)
+        fin = max(fin, ini + 0.3 * len(f["words"]))
+        pesos = [len(w) + 1 for _, _, w in f["words"]]
+        total, x, nuevas = sum(pesos), ini, []
+        for (_s, _e, w), p in zip(f["words"], pesos):
+            d = (fin - ini) * p / total
+            nuevas.append([x, x + d, w])
+            x += d
+        f["words"] = nuevas
+        cambiadas += 1
+    return cambiadas, delta
+
+
 def analizar(texto, letra_actual="", conservar_coros=False):
     """Informe de una letra antes de alinearla: líneas, palabras, lo que se ha limpiado, avisos y cuánto se parece a la letra que ya tiene la canción."""
     limpio, inf = limpiar(texto, conservar_coros)

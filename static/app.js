@@ -805,11 +805,15 @@ async function analizarLetra() {
     caja.hidden = false; caja.replaceChildren(
       el("div", {textContent: (r.ok ? "📝 " + r.lineas + " frases · " + r.palabras + " palabras" : "⚠️ Letra vacía") + (r.parecido != null ? " · coincide un " + r.parecido + " % con la letra actual" : "")}),
       ...r.avisos.map((a) => el("div", {className: "av", textContent: (a.startsWith("🎤") ? "" : "⚠️ ") + a})));
+    if (lrcVigente()) caja.append(el("div", {textContent: "⏱️ Trae los tiempos de la canción sincronizada (LRC): se usarán para colocar las frases que el audio no deje claras."}));
     if (r.ok && !r.avisos.length) caja.append(el("div", {textContent: "✅ Todo en orden: lista para alinear."}));
   } catch (e) { caja.hidden = false; caja.textContent = "⚠️ " + e.message; }
 }
 $("t-coros").onchange = analizarLetra;
 $("t-letra").addEventListener("input", () => { clearTimeout(temporizadorLetra); temporizadorLetra = setTimeout(analizarLetra, 700); });
+// Letra sincronizada (LRC) del resultado elegido: solo se usa si el texto del cuadro sigue siendo el de ese resultado
+const norm = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
+const lrcVigente = () => (S.lrcElegida && norm($("t-letra").value) === norm(S.lrcElegida.plain) ? S.lrcElegida.lrc : "");
 // Buscador de letras en internet (LRCLIB): se elige un resultado y su letra pasa al cuadro, donde se analiza como cualquier otra
 async function buscarLetra() {
   const caja = $("t-letra-res"), q = $("t-letra-q").value.trim() || (cabecera("ARTIST") + " " + cabecera("TITLE")).trim();
@@ -823,7 +827,7 @@ async function buscarLetra() {
       const b = el("button", {type: "button", className: "lr-op", title: x.letra.split("\n").slice(0, 4).join(" / ")},
         el("b", {textContent: x.artista + " — " + x.titulo}),
         el("small", {textContent: (x.album ? x.album + " · " : "") + reloj(x.duracion).replace(/\.\d$/, "") + (dur && Math.abs(x.duracion - dur) <= 3 ? " ✅ misma duración" : dur ? " (" + (x.duracion > dur ? "+" : "") + (x.duracion - dur) + " s)" : "") + (x.sincronizada ? " · con tiempos" : "")}));
-      b.onclick = () => { $("t-letra").value = x.letra; caja.hidden = true; $("t-letra").scrollIntoView({block: "nearest"}); analizarLetra(); };
+      b.onclick = () => { S.lrcElegida = x.lrc ? {plain: x.letra, lrc: x.lrc} : null; $("t-letra").value = x.letra; caja.hidden = true; $("t-letra").scrollIntoView({block: "nearest"}); analizarLetra(); };
       return b;
     }));
   } catch (e) { caja.textContent = "⚠️ " + e.message; }
@@ -847,7 +851,7 @@ $("t-ir").onclick = async () => {
   if (S.sucio && !confirm("Tienes cambios sin guardar. Se aplicarán sobre ellos, pero guarda antes si quieres poder volver atrás. ¿Seguir?")) return;
   try {
     const letra = $("t-letra").value.trim();
-    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value, letra, coros: $("t-coros").checked});
+    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value, letra, coros: $("t-coros").checked, lrc: letra ? lrcVigente() : ""});
     S.tramo = {id: r.id, nombre: S.nombre, ini, fin, inicio: Date.now()};
     $("t-resultado").hidden = true; $("t-ir").disabled = true;
     S.tramo.estimado = estimarTramo(fin - ini, $("t-calidad").value, $("t-modelo").value);
@@ -876,6 +880,8 @@ async function vigilarTramo() {
   });
   document.querySelectorAll("#t-resultado .aviso-pc").forEach((x) => x.remove());
   if (res.aviso) $("t-resumen").after(el("p", {className: "informe-letra aviso-pc", textContent: "ℹ️ " + res.aviso}));
+  const lr = res.informe_letra && res.informe_letra.lrc;
+  if (lr) $("t-resumen").textContent += " · ⏱️ " + lr.recolocadas + " frases colocadas con los tiempos del LRC (" + lr.ancladas + " casadas, desfase " + lr.desfase + " s)";
   const sin = res.lineas.filter((l) => l.coincide != null && l.coincide < 50).length;
   if (sin) $("t-resumen").textContent += " · ⚠️ " + sin + " frase" + (sin > 1 ? "s" : "") + " con el tiempo estimado (poco oído en el audio)";
 }

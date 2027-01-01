@@ -17,7 +17,7 @@ w.fetch = async (url, op) => {
   if (url.startsWith("/api/cancion?")) return J({modelo, medios: {mp3: "a.mp3", cover: "c.jpg"}});
   if (url === "/api/letra/analizar") return J({ok: true, lineas: 4, palabras: 12, parecido: 20, avisos: ["Se han quitado 1 encabezados de sección ([Coro])."], secciones: ["[Coro]"], repeticiones: 0});
   if (url === "/api/letra/afinar") { const b = JSON.parse(op.body); return J({fiable: true, con_instrumental: true, voz: 0.7, frases: b.frases.map(([a, c]) => ({a: a + 0.5, b: c + 0.5, cambio: true}))}); }
-  if (url.startsWith("/api/letra/buscar")) return J({resultados: [{id: 1, titulo: "Popular", artista: "The Weeknd", album: "The Idol", duracion: 215, sincronizada: true, letra: "I've seen the devil\nDown Sunset"}]});
+  if (url.startsWith("/api/letra/buscar")) return J({resultados: [{id: 1, titulo: "Popular", artista: "The Weeknd", album: "The Idol", duracion: 215, sincronizada: true, letra: "I've seen the devil\nDown Sunset", lrc: "[00:02.00] I've seen the devil\n[00:04.00] Down Sunset"}]});
   if (url === "/api/trabajos/voces") return J({id: 77});
   if (url === "/api/trabajos") return J([{id: 77, estado: "hecho", progreso: "100|hecho|ok", resultado: {detectado: true, cantantes: ["Voz aguda", "Voz grave"], voces: [1, 2, 3, 1, 2, 1], con_instrumental: true}}]);
   if (url.startsWith("/api/karaoke/aconsejadas")) return J({centro: 3, total: 2, canciones: [{nombre: "a", titulo: "A", artista: "X", cover: null, duo: false, voz: 0, dif: -1, cantada: true}, {nombre: "d", titulo: "D", artista: "Y", cover: null, duo: true, voz: 2, dif: 2, cantada: false}]});
@@ -85,6 +85,7 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     await w.eval('abrirPartidas("Ana")'); await esperar(10);
     const filasP = [...d.querySelectorAll("#part-lista .cola-item")];
     ok("partidas: 0 puntos sin botón, normal con «Anular», anulada con «Restaurar»", filasP.length === 3 && /no cuenta/.test(filasP[1].textContent) && /Anular/.test(filasP[0].textContent) && /Restaurar/.test(filasP[2].textContent) && filasP[2].classList.contains("anulada"));
+    ok("al elegir un resultado con LRC se guarda, y solo vale mientras el texto no cambie", w.eval("lrcVigente()").startsWith("[00:02.00]") && (d.getElementById("t-letra").value += " extra", w.eval("lrcVigente()") === ""));
     ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
     ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
   } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }

@@ -376,7 +376,7 @@ def buscar_letras(texto, duracion=None):
         if not letra or x.get("instrumental"):
             continue
         res.append({"id": x.get("id"), "titulo": x.get("trackName", ""), "artista": x.get("artistName", ""), "album": x.get("albumName", ""),
-                    "duracion": round(x.get("duration") or 0), "sincronizada": bool(x.get("syncedLyrics")), "letra": letra[:20000]})
+                    "duracion": round(x.get("duration") or 0), "sincronizada": bool(x.get("syncedLyrics")), "letra": letra[:20000], "lrc": (x.get("syncedLyrics") or "")[:40000]})
     if duracion:
         res.sort(key=lambda x: abs((x["duracion"] or 0) - duracion))
     return res[:12]
@@ -1253,6 +1253,8 @@ class Manejador(BaseHTTPRequestHandler):
             if letra:
                 datos["letra"] = letra
                 datos["coros"] = bool(d.get("coros"))
+                if d.get("lrc"):
+                    datos["lrc"] = str(d["lrc"])[:60000]
             return self._json({"id": trabajos.encolar(uid, "tramo", ("Alinear letra en %s (%s–%s)" if letra else "Reconocer %s (%s–%s)") % (d["c"][:40], int(ini), int(fin)), datos)})
         if ruta == "/api/trabajos/voces":
             c = carpeta_segura(uid, d["c"])
