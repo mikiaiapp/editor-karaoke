@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """UltraStar Editor Karaoke: servidor web. Sirve la interfaz, los medios de cada canción (con Range) y la API: usuarios, ajustes,
 edición de canciones UltraStar, descargas de YouTube y trabajos de procesado. Dependencias: bcrypt y qrcode (+ yt-dlp)."""
+import base64
 import json
 import mimetypes
 import os
@@ -10,6 +11,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
@@ -263,7 +265,85 @@ def guardar(uid, nombre, modelo):
     antes = os.stat(txt)
     u.escribir_fichero(txt, modelo, cod)
     os.utime(txt, (antes.st_atime, antes.st_mtime))          # editar no convierte una canción en «novedad»
+    _cache_lista.clear()                                       # título, artista, género… pueden haber cambiado
     return {"ok": True}
+
+
+# ---------- Carátula: buscar en Deezer o subir una imagen ----------
+def _tipo_imagen(b):
+    if b[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def caratulas_buscar(texto):
+    """Carátulas de Deezer para «artista título»: una por álbum, con miniatura y la imagen grande."""
+    if not texto.strip():
+        return []
+    url = "https://api.deezer.com/search?" + urllib.parse.urlencode({"q": texto[:150], "limit": 25})
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "UltraStarMiki"}), timeout=15) as r:
+        datos = json.loads(r.read().decode("utf-8", "replace"))
+    vistos, res = set(), []
+    for t in datos.get("data", []):
+        al = t.get("album") or {}
+        grande = al.get("cover_xl") or al.get("cover_big")
+        if not grande or al.get("id") in vistos:
+            continue
+        vistos.add(al.get("id"))
+        res.append({"album": al.get("title", ""), "artista": (t.get("artist") or {}).get("name", ""), "mini": al.get("cover_medium") or grande, "url": grande})
+    return res[:12]
+
+
+def guardar_caratula(uid, nombre, url=None, imagen_b64=None):
+    c = carpeta_segura(uid, nombre)
+    txt = txt_de(uid, nombre)
+    if not c or not txt:
+        raise ValueError("canción no encontrada")
+    if url:
+        h = urllib.parse.urlparse(url)
+        if h.scheme != "https" or not (h.hostname or "").endswith(".dzcdn.net"):
+            raise ValueError("Solo se admiten carátulas de Deezer")
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "UltraStarMiki"}), timeout=20) as r:
+            datos = r.read(6_000_001)
+    else:
+        datos = base64.b64decode((imagen_b64 or "").split(",")[-1] or "")
+    if not 1000 < len(datos) <= 6_000_000:
+        raise ValueError("La imagen está vacía o pesa más de 6 MB")
+    ext = _tipo_imagen(datos)
+    if not ext:
+        raise ValueError("Formato no admitido (usa JPG, PNG o WebP)")
+    modelo, cod = u.leer_fichero(txt)
+    if modelo.get("relativo"):
+        raise ValueError("esta canción usa tiempos relativos (#RELATIVE): no se puede editar aquí")
+    base = os.path.splitext(os.path.basename(txt))[0]
+    fichero = base + " [CO]." + ext
+    destino = os.path.join(c, fichero)
+    copias = os.path.join(DATOS, "copias", str(uid), nombre)
+    os.makedirs(copias, exist_ok=True)
+    sello = time.strftime("%Y%m%d-%H%M%S")
+    shutil.copy2(txt, os.path.join(copias, sello + ".txt"))
+    previa = imagen_de_portada(c, dict(modelo["cabeceras"]), txt)
+    if previa:                                                  # la carátula anterior se guarda aparte: nunca se pierde
+        shutil.copy2(os.path.join(c, previa), os.path.join(copias, sello + "_" + os.path.basename(previa)))
+    with open(destino, "wb") as f:
+        f.write(datos)
+    cab = [list(x) for x in modelo["cabeceras"]]
+    for x in cab:
+        if x[0] == "COVER":
+            x[1] = fichero
+            break
+    else:
+        cab.append(["COVER", fichero])
+    modelo["cabeceras"] = cab
+    antes = os.stat(txt)
+    u.escribir_fichero(txt, modelo, cod)
+    os.utime(txt, (antes.st_atime, antes.st_mtime))
+    _cache_lista.clear()
+    return {"ok": True, "cover": fichero}
 
 
 def dentro_de_biblioteca(ruta):
@@ -591,6 +671,11 @@ class Manejador(BaseHTTPRequestHandler):
             if f.startswith(os.path.realpath(os.path.join(DATOS, "video")) + os.sep) and os.path.isfile(f):
                 return self._fichero(f)
             return self._json({"error": "no encontrado"}, 404)
+        if ruta == "/api/caratulas/buscar":
+            try:
+                return self._json({"resultados": caratulas_buscar(q.get("q", [""])[0])})
+            except (OSError, ValueError) as e:
+                return self._json({"error": "No se ha podido buscar en Deezer: %s" % e}, 502)
         if ruta == "/api/karaoke/jugadores":
             ultimo = {f["jugador"]: f["f"] for f in db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador", (uid,))}
             for d in jsonl_leer(uid):                      # también los jugadores de la app de Android
@@ -813,6 +898,11 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/cancion/caratula":
+            try:
+                return self._json(guardar_caratula(uid, d.get("c", ""), d.get("url"), d.get("imagen")))
+            except OSError as e:
+                return self._json({"error": "No se ha podido guardar la carátula: %s" % e}, 502)
         if ruta == "/api/cancion/borrar":
             c = carpeta_segura(uid, d.get("c", ""))
             txt = txt_de(uid, d.get("c", ""))

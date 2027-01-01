@@ -132,6 +132,25 @@
       <button id="r-fin" title="Quita el vídeo, el audio y la letra desde donde está la barra blanca hasta el final">✂️ Quitar el final desde aquí</button>
     </div>
     <div id="r-estado" class="estado"></div>
+    <details id="datos" class="caja">
+      <summary>🏷️ Datos de la canción (título, artista, género, año, idioma y carátula)</summary>
+      <div class="dt-cuerpo">
+        <div class="dt-cover-caja"><img id="dt-cover" alt="Carátula" hidden>
+          <button id="dt-buscar" type="button">🔍 Buscar carátula</button><button id="dt-subir" type="button">📤 Subir imagen</button>
+          <input id="dt-archivo" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+        <div class="dt-campos">
+          <label>Título <input id="dt-titulo" maxlength="120"></label>
+          <label>Artista <input id="dt-artista" maxlength="120"></label>
+          <label>Género <input id="dt-genero" maxlength="60" placeholder="Pop, Rock…"></label>
+          <label>Año <input id="dt-anio" inputmode="numeric" maxlength="4" placeholder="1986"></label>
+          <label>Idioma <input id="dt-idioma" list="dt-idiomas" maxlength="30" placeholder="Español"></label>
+          <datalist id="dt-idiomas"><option>Español</option><option>English</option><option>Català</option><option>Français</option><option>Italiano</option><option>Português</option><option>Deutsch</option></datalist>
+        </div>
+      </div>
+      <div id="dt-busqueda" class="dt-busqueda" hidden></div>
+      <p class="nota">Lo que pongas aquí lo usan la biblioteca, las listas y la búsqueda (también en la app de la tele). Los textos se guardan con «Guardar»; la carátula se cambia al elegirla.</p>
+      <div id="dt-estado" class="estado"></div>
+    </details>
     <details id="tramo" class="caja">
       <summary>🔍 Reconocer de nuevo un tramo</summary>
       <div class="fila tiempos">

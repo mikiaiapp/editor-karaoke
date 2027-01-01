@@ -288,6 +288,7 @@ async function abrir(nombre) {
   aviso.textContent = S.modelo.relativo ? "⚠️ Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "⚠️ No hay vídeo ni audio en esta carpeta.";
   $("guardar").disabled = !!S.modelo.relativo;
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
+  $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
   medirBarra();
   ajustarDuo();
   pintarLineas();
@@ -311,7 +312,7 @@ function marcarSucio(s) {
   e.className = s ? "sucio" : "";
   $("deshacer").disabled = !S.hist.length;
 }
-function instantanea() { return JSON.stringify({l: S.modelo.lineas, c: S.modelo.cantantes}); }
+function instantanea() { return JSON.stringify({l: S.modelo.lineas, c: S.modelo.cantantes, h: S.modelo.cabeceras}); }
 function antesDeCambiar() {
   S.hist.push(instantanea());
   if (S.hist.length > 80) S.hist.shift();
@@ -320,7 +321,7 @@ function antesDeCambiar() {
 function deshacer() {
   if (!S.hist.length) return;
   const d = JSON.parse(S.hist.pop());
-  S.modelo.lineas = d.l; S.modelo.cantantes = d.c;
+  S.modelo.lineas = d.l; S.modelo.cantantes = d.c; if (d.h) { S.modelo.cabeceras = d.h; pintarDatos(); }
   $("esduo").checked = !!d.c;
   $("cant1").value = (d.c && d.c[0]) || ""; $("cant2").value = (d.c && d.c[1]) || "";
   ajustarDuo(); pintarLineas(); marcarSucio(true);
@@ -620,6 +621,61 @@ function estimarTramo(segundos, calidad, modelo) {
   const m = (x) => Math.max(1, Math.round(x * segundos / 60));
   return (remoto ? "Estimado en el PC con tarjeta gráfica: " : "Estimado en este servidor sin tarjeta gráfica: ") + m(a) + "–" + m(b) + " min (más la carga del modelo)";
 }
+
+// ---------- Datos de la canción: título, artista, género, año, idioma y carátula ----------
+const CAMPOS_DATOS = {"dt-titulo": "TITLE", "dt-artista": "ARTIST", "dt-genero": "GENRE", "dt-anio": "YEAR", "dt-idioma": "LANGUAGE"};
+const cabecera = (k) => { const c = (S.modelo.cabeceras.find(([x]) => x === k) || [])[1]; return c === undefined ? "" : c; };
+function ponerCabecera(k, v) {
+  const c = S.modelo.cabeceras.find(([x]) => x === k);
+  if (c) c[1] = v; else if (v) S.modelo.cabeceras.push([k, v]);
+}
+function pintarDatos() {
+  if (!S.modelo) return;
+  Object.entries(CAMPOS_DATOS).forEach(([id, k]) => { $(id).value = cabecera(k); });
+  const img = $("dt-cover"), c = S.medios && S.medios.cover;
+  img.hidden = !c; if (c) img.src = urlMedio(S.nombre, c) + "?v=" + (S.coverV || 0);
+}
+Object.entries(CAMPOS_DATOS).forEach(([id, k]) => {
+  $(id).onchange = () => {
+    let v = $(id).value.trim();
+    if (k === "YEAR") { v = v.replace(/\D/g, "").slice(0, 4); $(id).value = v; }
+    if (v === cabecera(k)) return;
+    antesDeCambiar(); ponerCabecera(k, v);
+    $("dt-estado").textContent = "Cambiado: se guarda con «Guardar» (Ctrl+S) y se deshace con Ctrl+Z.";
+  };
+});
+async function aplicarCaratula(datos) {
+  $("dt-estado").textContent = "⏳ Guardando la carátula…";
+  try {
+    const r = await api("/api/cancion/caratula", Object.assign({c: S.nombre}, datos));
+    S.medios.cover = r.cover; S.coverV = Date.now(); ponerCabecera("COVER", r.cover); pintarDatos();
+    $("dt-busqueda").hidden = true; $("dt-estado").textContent = "✅ Carátula cambiada (la anterior queda en las copias del servidor).";
+    cargarLista().catch(() => {});
+  } catch (e) { $("dt-estado").textContent = "⚠️ " + e.message; }
+}
+$("dt-buscar").onclick = async () => {
+  const q = ($("dt-artista").value + " " + $("dt-titulo").value).trim(), caja = $("dt-busqueda");
+  caja.hidden = false; caja.replaceChildren(el("p", {className: "nota", textContent: "🔍 Buscando «" + q + "» en Deezer…"}));
+  try {
+    const r = (await api("/api/caratulas/buscar?q=" + encodeURIComponent(q))).resultados;
+    caja.replaceChildren(...(r.length ? r.map((x) => { const b = el("button", {type: "button", className: "dt-op", title: x.artista + " — " + x.album}, el("img", {src: x.mini, alt: "", loading: "lazy"}), el("small", {textContent: x.album})); b.onclick = () => aplicarCaratula({url: x.url}); return b; })
+      : [el("p", {className: "nota", textContent: "No hay resultados: cambia el artista o el título y repite, o sube una imagen."})]));
+  } catch (e) { caja.replaceChildren(el("p", {className: "nota", textContent: "⚠️ " + e.message})); }
+};
+$("dt-subir").onclick = () => $("dt-archivo").click();
+$("dt-archivo").onchange = () => {
+  const f = $("dt-archivo").files[0]; $("dt-archivo").value = "";
+  if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => {                       // se reduce a 1000 px y se envía como JPG (carátulas ligeras para la tele)
+    const k = Math.min(1, 1000 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    aplicarCaratula({imagen: c.toDataURL("image/jpeg", 0.9)});
+  };
+  im.onerror = () => { $("dt-estado").textContent = "⚠️ No se ha podido leer esa imagen."; };
+  im.src = url;
+};
 
 // ---------- Reconocer de nuevo un tramo ----------
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
