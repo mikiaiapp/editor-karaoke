@@ -131,7 +131,7 @@
     </div>
     </div>
     <div id="herramientas">
-    <div class="herr-cab"><b>🧰 Herramientas</b><button id="herr-cerrar">✖</button></div>
+    <div class="herr-cab"><b>🧰 Herramientas</b><button id="herr-cerrar">✕</button></div>
     <div id="barra">
       <label>⏩ <select id="velocidad"><option>0.5</option><option>0.75</option><option selected>1</option></select>×</label>
       <span class="espacio"></span>
@@ -216,7 +216,7 @@
       <div id="karaoke"><div id="actual" class="frase"></div><div id="siguiente" class="frase peq"></div></div>
       <div id="seleccion" hidden>
         <span id="nsel"></span>
-        <span id="sel-voces"><button data-voz="1" class="v1" id="sel-v1">Voz 1</button> <button data-voz="2" class="v2" id="sel-v2">Voz 2</button> <button data-voz="3" class="v3">Ambos</button></span> <button id="sel-borrar" title="Quita las frases seleccionadas de la canción (no se pedirá cantarlas)">🗑 Quitar frases</button> <button id="sel-nada" title="Deseleccionar">✖</button>
+        <span id="sel-voces"><button data-voz="1" class="v1" id="sel-v1">Voz 1</button> <button data-voz="2" class="v2" id="sel-v2">Voz 2</button> <button data-voz="3" class="v3">Ambos</button></span> <button id="sel-borrar" title="Quita las frases seleccionadas de la canción (no se pedirá cantarlas)">🗑 Quitar frases</button> <button id="sel-nada" title="Deseleccionar">✕</button>
       </div>
       <div id="cab-letra">
         <label class="check" title="Activa las dos voces: aparecen los botones 1 · 2 · ⇄ en cada frase y la canción se guarda con dos cantantes"><input type="checkbox" id="esduo"><span class="sw"></span> 👥 Dúo</label>
@@ -342,7 +342,7 @@
 <!-- Cola de canciones por editar -->
 <div id="part-modal" hidden>
   <div class="ventana">
-    <div class="ventana-cab"><strong id="part-tit">🧮 Partidas</strong><button id="part-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong id="part-tit">🧮 Partidas</strong><button id="part-cerrar">✕</button></div>
     <p class="nota">Las partidas con 0 puntos no cuentan en las medias. Puedes anular a mano las que no quieras que cuenten (una prueba, un fallo del micro…): dejan de contar en medias, récords, rachas y consejos, y se pueden restaurar.</p>
     <div id="part-lista"></div>
   </div>
@@ -350,7 +350,7 @@
 
 <div id="acon-modal" hidden>
   <div class="ventana">
-    <div class="ventana-cab"><strong id="acon-tit">🎯 Canciones aconsejadas</strong><button id="acon-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong id="acon-tit">🎯 Canciones aconsejadas</strong><button id="acon-cerrar">✕</button></div>
     <p id="acon-resumen" class="nota"></p>
     <div id="acon-lista"></div>
   </div>
@@ -358,7 +358,7 @@
 
 <div id="rev-modal" hidden>
   <div class="ventana">
-    <div class="ventana-cab"><strong>🩺 Cola de revisión</strong><button id="rev-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong>🩺 Cola de revisión</strong><button id="rev-cerrar">✕</button></div>
     <p id="rev-resumen" class="nota"></p>
     <div id="rev-lista"></div>
     <div class="ventana-pie"><button id="rev-siguiente" class="principal gran">⏭ Siguiente a revisar</button></div>
@@ -367,7 +367,7 @@
 
 <div id="cola-modal" hidden>
   <div class="ventana">
-    <div class="ventana-cab"><strong>📝 Canciones por editar</strong><button id="cola-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong>📝 Canciones por editar</strong><button id="cola-cerrar">✕</button></div>
     <div id="cola-lista"></div>
     <div class="ventana-pie"><button id="cola-notif" title="Recibir avisos del navegador cuando alguien marque una canción">🔔 Activar avisos del navegador</button></div>
   </div>
@@ -376,7 +376,7 @@
 <!-- Karaoke: preparación -->
 <div id="kar-prep" hidden>
   <div class="ventana kar-ventana">
-    <div class="ventana-cab"><strong id="kp-titulo">🎤 Preparar la canción</strong><button id="kp-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong id="kp-titulo">🎤 Preparar la canción</strong><button id="kp-cerrar">✕</button></div>
     <div class="kp-cuerpo">
       <div class="kp-cancion"><img id="kp-cover" alt="" hidden><div><div id="kp-nombre" class="kp-nombre"></div><div id="kp-artista" class="kp-artista"></div><div id="kp-info" class="nota"></div></div></div>
       <div class="kp-micros">
@@ -459,7 +459,7 @@
 <!-- Menú de opciones (Novedades, Listas) -->
 <div id="menu-modal" hidden>
   <div class="ventana pequena">
-    <div class="ventana-cab"><strong id="mo-titulo"></strong><button id="mo-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong id="mo-titulo"></strong><button id="mo-cerrar">✕</button></div>
     <ul id="mo-lista"></ul>
   </div>
 </div>
@@ -467,7 +467,7 @@
 <!-- Selector de carpetas -->
 <div id="modal" hidden>
   <div class="ventana">
-    <div class="ventana-cab"><strong id="m-titulo">📂 Elegir carpeta</strong><button id="m-cerrar">✖</button></div>
+    <div class="ventana-cab"><strong id="m-titulo">📂 Elegir carpeta</strong><button id="m-cerrar">✕</button></div>
     <div id="m-ruta" class="miga"></div>
     <ul id="m-lista"></ul>
     <div class="ventana-pie"><button id="m-nueva">➕ Nueva carpeta</button><span class="espacio"></span><button id="m-elegir" class="principal">✔ Elegir esta carpeta</button></div>

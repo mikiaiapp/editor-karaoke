@@ -1252,7 +1252,7 @@ async function pintarTrabajos() {
     if (t.estado === "en curso") { const mp = /^(\d+)\|/.exec(t.progreso || "") || / (\d+) %/.exec(t.progreso || ""); const b = el("div", {className: "prog-barra" + (mp ? "" : " indeterminada")}, el("i")); if (mp) b.firstChild.style.width = Math.max(4, +mp[1]) + "%"; info.append(b); }
     const der = el("div", {}, el("span", {className: "chip " + clase, textContent: t.estado}));
     if (t.estado === "en cola" || t.estado === "en curso") {
-      const b = el("button", {textContent: "✖", title: "Cancelar"});
+      const b = el("button", {textContent: "✕", title: "Cancelar"});
       b.onclick = async () => { await api("/api/trabajos/cancelar", {id: t.id}); pintarTrabajos(); };
       der.append(" ", b);
     }
