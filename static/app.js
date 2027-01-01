@@ -910,7 +910,7 @@ function actualizarDedo() {
   $("dedo").hidden = !v; document.body.classList.toggle("con-dedo", v);
   if (!v) return;
   const duo = $("esduo").checked;
-  $("dedo-voces").hidden = !duo;
+  $("dedo-voces").hidden = !duo || !$("envivo").checked;        // solo con «Marcar en vivo»: es el equivalente táctil de las teclas 1/2/3; si no, basta el selector de cada frase
   $("dd-n1").textContent = nombreVoz(1); $("dd-n2").textContent = nombreVoz(2);
   const d = dianaDedo();
   $("dd-estado").textContent = d.length ? (S.sel.size ? d.length + " frases seleccionadas" : "Frase " + (d[0] + 1) + " (la que suena)") : "Reproduce o toca una frase";
