@@ -123,3 +123,7 @@ def _iniciar_passkeys():
     CREATE TABLE IF NOT EXISTS orto_ignoradas(usuario_id INTEGER NOT NULL, palabra TEXT NOT NULL, PRIMARY KEY(usuario_id, palabra));
     CREATE TABLE IF NOT EXISTS revisadas(usuario_id INTEGER NOT NULL, cancion TEXT NOT NULL, fecha REAL NOT NULL, PRIMARY KEY(usuario_id, cancion));
     """)
+    try:                                      # qué voz de un dúo cantó cada jugador («voz de Zzoilo», «voz 2», «las dos voces»)
+        _con.execute("ALTER TABLE puntuaciones ADD COLUMN cantante TEXT")
+    except sqlite3.OperationalError:
+        pass

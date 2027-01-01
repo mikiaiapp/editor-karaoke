@@ -1194,7 +1194,7 @@ async function abrirPartidas(jugador) {
       : el("button", {textContent: p.anulada ? "↩ Restaurar" : "🚫 Anular", title: p.anulada ? "Volver a contarla en las medias" : "Que no cuente en las medias"});
     if (!p.cero) b.onclick = async () => { await api("/api/karaoke/anular", {clave: p.clave, anular: !p.anulada}); abrirPartidas(jugador); cargarPuntos(); };
     return el("div", {className: "cola-item" + (cuenta ? "" : " anulada")}, el("div", {className: "sin", textContent: cuenta ? "🎤" : "🚫"}),
-      el("div", {}, el("div", {className: "t", textContent: p.titulo}), el("div", {className: "a", textContent: p.puntos + " puntos · " + new Date(p.fecha * 1000).toLocaleString() + (p.anulada ? " · anulada a mano" : "")})), b);
+      el("div", {}, el("div", {className: "t", textContent: p.titulo}), el("div", {className: "a", textContent: p.puntos + " puntos · " + new Date(p.fecha * 1000).toLocaleString() + (p.cantante ? " · 🎤 " + p.cantante : "") + (p.anulada ? " · anulada a mano" : "")})), b);
   }));
 }
 $("part-cerrar").onclick = () => { $("part-modal").hidden = true; };
@@ -1208,14 +1208,14 @@ async function cargarPuntos() {
   d.jugadores.forEach((j, i) => {
     const color = Karaoke.colorJugador(j.nombre);                  // el mismo color que en la app de Android
     const barra = el("i"); barra.style.width = Math.max(3, j.media / 100) + "%"; barra.style.background = color;
-    const detalle = el("div", {className: "pt-detalle", hidden: true}, ...j.mejores.map((m) => el("div", {className: "pt-fila"}, el("span", {textContent: m.titulo}), el("b", {textContent: m.puntos}))));
+    const detalle = el("div", {className: "pt-detalle", hidden: true}, ...j.mejores.map((m) => el("div", {className: "pt-fila"}, el("span", {textContent: m.titulo + (m.cantante ? " (" + m.cantante + ")" : "")}), el("b", {textContent: m.puntos}))));
     const tarjeta = el("div", {className: "pt-jug"},
       el("div", {className: "pt-cab"}, el("div", {className: "pt-avatar", textContent: Karaoke.avatarDe(j.nombre || "?"), style: "background:" + color}),
         el("div", {className: "pt-nombre"}, el("b", {textContent: (i === 0 ? "🥇 " : i === 1 ? "🥈 " : i === 2 ? "🥉 " : "") + j.nombre}),
           el("small", {textContent: j.veces + (j.veces === 1 ? " canción cantada" : " canciones cantadas") + " · " + j.distintas + " distintas"})),
         el("div", {className: "pt-media"}, el("b", {textContent: j.media}), el("small", {textContent: "media"}))),
       el("div", {className: "pt-barra"}, barra),
-      el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}),
+      el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo + (j.mejor.cantante ? " (" + j.mejor.cantante + ")" : "")}),
       el("button", {type: "button", className: "pt-acon", textContent: "🧮 Partidas y medias", title: "Ver sus partidas y anular las que no deban contar en la media",
         onclick: (ev) => { ev.stopPropagation(); abrirPartidas(j.nombre); }}),
       el("button", {type: "button", className: "pt-acon", textContent: "🎯 Canciones aconsejadas", title: "Canciones que van con el tono de voz de " + j.nombre,
@@ -1225,7 +1225,7 @@ async function cargarPuntos() {
     tarjeta.onclick = () => { detalle.hidden = !detalle.hidden; };
     cont.append(tarjeta);
   });
-  d.top.forEach((p) => top.append(el("li", {}, el("b", {textContent: p.puntos}), " · " + p.jugador + " — " + p.titulo + " ", el("small", {textContent: new Date(p.fecha * 1000).toLocaleDateString()}))));
+  d.top.forEach((p) => top.append(el("li", {}, el("b", {textContent: p.puntos}), " · " + p.jugador + (p.cantante ? " (" + p.cantante + ")" : "") + " — " + p.titulo + " ", el("small", {textContent: new Date(p.fecha * 1000).toLocaleDateString()}))));
 }
 
 // ---------- Descargas y trabajos ----------

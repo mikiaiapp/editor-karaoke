@@ -597,3 +597,5 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 /* botón de cerrar de todas las ventanas: blanco y grueso sobre magenta, para que se vea sobre el fondo morado */
 .ventana-cab button,.herr-cab button{background:#e91e63;border:2px solid #ff80ab;color:#fff;font-size:20px;font-weight:900;line-height:1;min-width:44px;min-height:44px;padding:0 12px;border-radius:14px;font-variant-emoji:text;flex:none}
 .ventana-cab button:hover,.herr-cab button:hover,.ventana-cab button:active,.herr-cab button:active{background:#ff4081;border-color:#fff}
+
+.kj-jug .cant{font-size:.85em;color:#ffd600;margin-top:2px}

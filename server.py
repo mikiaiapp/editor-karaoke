@@ -634,7 +634,7 @@ def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, co
         with open(f, "a", encoding="utf-8") as fh:
             for j in jugadores:
                 fh.write(json.dumps({"time": ahora, "player": str(j.get("nombre", ""))[:40] or "Jugador", "title": ("%s - %s" % (artista, titulo)) if artista and titulo else (titulo or c),
-                                     "path": partir(c)[0] + "/" + os.path.basename(txt), "score": int(j.get("puntos", 0)), "difficulty": tolerancia_idx, "short": corta}, ensure_ascii=False) + "\n")
+                                     "path": partir(c)[0] + "/" + os.path.basename(txt), "score": int(j.get("puntos", 0)), "difficulty": tolerancia_idx, "short": corta, **({"singer": str(j["cantante"])} if j.get("cantante") else {})}, ensure_ascii=False) + "\n")
         return True
     except OSError:
         return False
@@ -650,16 +650,16 @@ def puntuaciones_todas(uid, todas=False):
     las que la web ya copió al fichero y sin las versiones cortas de Android. Cada una: fecha (s), jugador, puntos, cancion (carpeta), titulo, clave.
     Por defecto NO entran las de 0 puntos ni las anuladas a mano (no cuentan en medias, récords, rachas ni consejos); con `todas` salen
     todas, marcadas con `cero` y `anulada`."""
-    filas = [{"fecha": f["fecha"], "jugador": f["jugador"], "puntos": f["puntos"], "cancion": f["cancion"],
+    filas = [{"fecha": f["fecha"], "jugador": f["jugador"], "puntos": f["puntos"], "cancion": f["cancion"], "cantante": f["cantante"] or "",
               "titulo": ("%s - %s" % (f["artista"], f["titulo"])) if f["artista"] and f["titulo"] else (f["titulo"] or f["cancion"])}
-             for f in (dict(x) for x in db.q("SELECT fecha,jugador,puntos,cancion,titulo,artista FROM puntuaciones WHERE usuario_id=? AND IFNULL(voces,'') NOT LIKE '%+corta'", (uid,)))]
+             for f in (dict(x) for x in db.q("SELECT fecha,jugador,puntos,cancion,titulo,artista,cantante FROM puntuaciones WHERE usuario_id=? AND IFNULL(voces,'') NOT LIKE '%+corta'", (uid,)))]
     propias = [(f["jugador"], f["puntos"], f["fecha"]) for f in filas]
     for d in jsonl_leer(uid):
         t = d.get("time", 0) / 1000
         if d.get("short") or any(j == d["player"] and p == int(d["score"]) and abs(x - t) < 5 for j, p, x in propias):
             continue
         ruta = str(d.get("path", ""))
-        filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": id_cancion(uid, ruta), "titulo": d.get("title") or ruta})
+        filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": id_cancion(uid, ruta), "titulo": d.get("title") or ruta, "cantante": str(d.get("singer") or "")})
     anuladas = {f["clave"] for f in db.q("SELECT clave FROM puntos_anulados WHERE usuario_id=?", (uid,))}
     for f in filas:
         f["clave"] = clave_actuacion(f["jugador"], f["cancion"], f["fecha"], f["puntos"])
@@ -918,7 +918,7 @@ class Manejador(BaseHTTPRequestHandler):
             j = q.get("j", [""])[0]
             filas = sorted((f for f in puntuaciones_todas(uid, True) if f["jugador"] == j), key=lambda f: -f["fecha"])[:150]
             return self._json({"partidas": [{"clave": f["clave"], "titulo": f["titulo"], "cancion": f["cancion"], "puntos": f["puntos"], "fecha": f["fecha"],
-                                             "cero": f["cero"], "anulada": f["anulada"]} for f in filas]})
+                                             "cero": f["cero"], "anulada": f["anulada"], "cantante": f.get("cantante", "")} for f in filas]})
         if ruta == "/api/karaoke/consejo":
             return self._json({"consejos": consejos_cancion(uid, q.get("c", [""])[0])})
         if ruta == "/api/karaoke/aconsejadas":
@@ -950,10 +950,10 @@ class Manejador(BaseHTTPRequestHandler):
                 j = por.setdefault(p["jugador"], {"nombre": p["jugador"], "veces": 0, "suma": 0, "mejor": None, "ultima": 0, "canciones": {}})
                 j["veces"] += 1; j["suma"] += p["puntos"]; j["ultima"] = max(j["ultima"], p["fecha"])
                 if j["mejor"] is None or p["puntos"] > j["mejor"]["puntos"]:
-                    j["mejor"] = {"puntos": p["puntos"], "titulo": p["titulo"], "cancion": p["cancion"], "fecha": p["fecha"]}
+                    j["mejor"] = {"puntos": p["puntos"], "titulo": p["titulo"], "cancion": p["cancion"], "fecha": p["fecha"], "cantante": p.get("cantante", "")}
                 m = j["canciones"].get(p["cancion"])
                 if m is None or p["puntos"] > m["puntos"]:
-                    j["canciones"][p["cancion"]] = {"titulo": p["titulo"], "puntos": p["puntos"], "fecha": p["fecha"]}
+                    j["canciones"][p["cancion"]] = {"titulo": p["titulo"], "puntos": p["puntos"], "fecha": p["fecha"], "cantante": p.get("cantante", "")}
             jugadores = []
             for j in por.values():
                 j["media"] = round(j["suma"] / j["veces"])
@@ -1141,10 +1141,10 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ValueError("canción no encontrada")
             ahora = time.time()
             for j in d.get("jugadores", [])[:2]:
-                db.ejecutar("INSERT INTO puntuaciones(usuario_id,cancion,titulo,artista,fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                db.ejecutar("INSERT INTO puntuaciones(usuario_id,cancion,titulo,artista,fecha,jugador,puntos,notas,doradas,frases,precision,dificultad,voces,cantante) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (uid, d["c"], str(d.get("titulo", ""))[:120], str(d.get("artista", ""))[:120], ahora, str(j.get("nombre", ""))[:40] or "Jugador",
                              int(j.get("puntos", 0)), int(j.get("notas", 0)), int(j.get("doradas", 0)), int(j.get("frases", 0)), int(j.get("precision", 0)),
-                             str(d.get("dificultad", ""))[:20], str(d.get("voces", ""))[:20]))
+                             str(d.get("dificultad", ""))[:20], str(d.get("voces", ""))[:20], str(j.get("cantante", ""))[:60]))
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})

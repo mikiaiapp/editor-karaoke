@@ -340,7 +340,7 @@ registerProcessor('captura',Captura);`;
       if (K.nombre === nombre && r.consejos.length) $("kp-consejo").replaceChildren(...r.consejos.map((x) => el("div", {className: x.bien ? "bien" : "ojo", textContent: (x.bien ? "🎯 " : "⚠️ ") + x.texto})),
         el("small", {className: "nota", textContent: "Según el tono de las canciones que ha cantado cada uno"}));
     }).catch(() => {});
-    api("/api/karaoke/historial?c=" + encodeURIComponent(nombre)).then((h) => { if (h.mejores.length) $("kp-record").textContent = "🏆 Récord: " + h.mejores[0].puntos + " puntos (" + h.mejores[0].jugador + ") · cantada " + h.veces + (h.veces === 1 ? " vez" : " veces"); }).catch(() => {});
+    api("/api/karaoke/historial?c=" + encodeURIComponent(nombre)).then((h) => { if (h.mejores.length) $("kp-record").textContent = "🏆 Récord: " + h.mejores[0].puntos + " puntos (" + h.mejores[0].jugador + (h.mejores[0].cantante ? ", " + h.mejores[0].cantante : "") + ") · cantada " + h.veces + (h.veces === 1 ? " vez" : " veces"); }).catch(() => {});
     $("kar-prep").hidden = false;
     actualizarCantar();
     if (!K.flujo && navigator.permissions && navigator.permissions.query) {          // si el permiso del micrófono ya está dado, se activa solo
@@ -749,6 +749,12 @@ registerProcessor('captura',Captura);`;
     try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
     $("kar-juego").hidden = true; $("kj-menu").hidden = true; $("kj-final").hidden = true;
   }
+  // Qué voz de un dúo ha cantado cada uno (se guarda con la puntuación y se muestra en partidas, récords y panel de puntos)
+  function etiquetaVoz(j) {
+    if (!K.duo) return "";
+    const c = (K.modelo && K.modelo.cantantes) || [];
+    return j.voz === 1 ? (c[0] ? "voz de " + c[0] : "voz 1") : j.voz === 2 ? (c[1] ? "voz de " + c[1] : "voz 2") : "las dos voces";
+  }
   function veredicto(p) { return p >= 9000 ? "¡Estrella del karaoke! 🌟" : p >= 7500 ? "¡Qué nivel! 🔥" : p >= 5000 ? "¡Muy bien! 👏" : p >= 2500 ? "Vas mejorando 🙂" : "¡A practicar! 🎶"; }
   async function finalizar() {
     if (K.fin) return;
@@ -761,7 +767,7 @@ registerProcessor('captura',Captura);`;
     const ganador = res.length > 1 && res[0].total !== res[1].total ? (res[0].total > res[1].total ? 0 : 1) : -1;
     const cont = $("kj-final-puntos"); cont.replaceChildren();
     res.forEach((r, i) => cont.append(el("div", {className: "kj-jug" + (ganador === i ? " ganador" : "")},
-      el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + K.jug[i].avatar + " " + r.nombre}), el("div", {className: "pts", textContent: r.total}),
+      el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + K.jug[i].avatar + " " + r.nombre}), etiquetaVoz(K.jug[i]) ? el("div", {className: "cant", textContent: "🎤 " + etiquetaVoz(K.jug[i])}) : "", el("div", {className: "pts", textContent: r.total}),
       el("div", {className: "desg", textContent: "Notas " + r.notas + " · Doradas " + r.doradas + " · Frases " + r.frases + " · Precisión " + r.precision + " %" + (K.jug[i].mejorRacha >= 2 ? " · 🔥 Mejor racha " + K.jug[i].mejorRacha : "")}),
       el("div", {className: "vale", textContent: veredicto(r.total)}), el("div", {className: "logros", id: "kj-logros-" + i}))));
     $("kj-final-tit").textContent = res.length > 1 && ganador >= 0 ? "🏆 ¡Gana " + res[ganador].nombre + "!" : "🏆 ¡Canción terminada!";
@@ -772,7 +778,7 @@ registerProcessor('captura',Captura);`;
       const antes = await api("/api/karaoke/historial?c=" + encodeURIComponent(K.nombre)).catch(() => ({mejores: []}));
       const mejorAntes = antes.mejores.length ? antes.mejores[0].puntos : 0;
       await api("/api/karaoke/resultado", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), dificultad: ["difícil", "normal", "fácil"][K.tolerancia], voces: K.version + (K.corta ? "+corta" : ""),
-        corta: K.corta, jugadores: res.map((r) => ({nombre: r.nombre, puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
+        corta: K.corta, jugadores: res.map((r, i) => ({nombre: r.nombre, cantante: etiquetaVoz(K.jug[i]), puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
       const despues = await perfiles(res.map((r) => r.nombre));
       res.forEach((r, i) => {
         const a = perfilAntes[r.nombre] || {logros: [], racha_actual: 0}, d = despues[r.nombre]; if (!d) return;
