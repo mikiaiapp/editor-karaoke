@@ -87,6 +87,7 @@
         <button id="f-listas">📋 Listas</button>
         <button id="f-azar" title="Una canción al azar">🎲 Al azar</button>
         <button id="f-fiesta" title="Turnos y canciones al azar entre los que juegan">🎉 Fiesta</button>
+        <button id="f-revision" title="Canciones ordenadas por lo que necesitan repaso: huecos sin letra, frases raras o dúos sin voces" hidden>🩺 Revisión</button>
         <button id="f-recargar" title="Buscar canciones nuevas en la biblioteca">🔄</button>
       </div>
       <div id="abc"></div>
@@ -109,6 +110,7 @@
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
     <div id="aviso" hidden></div>
+    <div id="aviso-rev" class="aviso-modo" hidden><span>🩺 <b>Necesita repaso</b> <span id="ar-motivos"></span></span> <button id="ar-hecha">✅ Ya está revisada: siguiente</button> <button id="ar-saltar">⏭ Siguiente sin marcar</button></div>
     <div id="aviso-cola" class="aviso-modo" hidden><span>📝 <b>Marcada para editar</b> <span id="ac-nota"></span></span> <button id="ac-listo">✔ Ya está arreglada: quitar de la cola</button></div>
     <div id="editor-cuerpo">
     <div id="col-izq">
@@ -302,6 +304,15 @@
 </div>
 
 <!-- Cola de canciones por editar -->
+<div id="rev-modal" hidden>
+  <div class="ventana">
+    <div class="ventana-cab"><strong>🩺 Cola de revisión</strong><button id="rev-cerrar">✖</button></div>
+    <p id="rev-resumen" class="nota"></p>
+    <div id="rev-lista"></div>
+    <div class="ventana-pie"><button id="rev-siguiente" class="principal gran">⏭ Siguiente a revisar</button></div>
+  </div>
+</div>
+
 <div id="cola-modal" hidden>
   <div class="ventana">
     <div class="ventana-cab"><strong>📝 Canciones por editar</strong><button id="cola-cerrar">✖</button></div>

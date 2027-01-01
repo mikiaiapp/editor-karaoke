@@ -31,6 +31,7 @@ function vista(nombre) {
   S.vista = nombre;
   for (const v of ["inicio", "canciones", "editor", "descargas", "ajustes", "puntos", "fiesta"]) $("vista-" + v).hidden = v !== nombre;
   document.body.dataset.modo = S.modo;
+  $("f-revision").hidden = S.modo === "karaoke";
   $("f-fiesta").hidden = S.modo !== "karaoke"; $("f-azar").hidden = S.modo !== "karaoke"; $("azar").hidden = true;
   document.querySelector('#barra-sup nav [data-vista="puntos"]').hidden = !(["canciones", "puntos", "fiesta"].includes(nombre) && S.modo === "karaoke");
   const activa = nombre === "editor" ? "canciones" : nombre;
@@ -288,6 +289,7 @@ async function abrir(nombre) {
   aviso.textContent = S.modelo.relativo ? "⚠️ Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "⚠️ No hay vídeo ni audio en esta carpeta.";
   $("guardar").disabled = !!S.modelo.relativo;
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
+  if (!S.revCargada) { S.revCargada = true; cargarRevision(); } else avisoRevision();
   $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
   medirBarra();
   ajustarDuo();
@@ -1102,6 +1104,45 @@ function avisoColaEnEditor() {
   if (p) { $("ac-nota").textContent = p.nota ? "— " + p.nota : "(por " + p.marcada_por + ")"; $("ac-listo").onclick = async () => { await api("/api/cola/resolver", {id: p.id}); cargarCola(false); }; }
 }
 setInterval(() => { if (!$("app").hidden) cargarCola(true); }, 30000);
+
+// ---------- Cola de revisión automática ----------
+S.rev = {pendientes: [], total: 0, revisadas: 0}; S.revSaltadas = new Set();
+async function cargarRevision() {
+  try { S.rev = await api("/api/revision"); } catch (e) { return; }
+  avisoRevision();
+  if (!$("rev-modal").hidden) pintarRevision();
+}
+function siguienteRevision() { return S.rev.pendientes.find((p) => p.nombre !== S.nombre && !S.revSaltadas.has(p.nombre)); }
+function irASiguienteRevision() {
+  const p = siguienteRevision();
+  if (!p) { alert(S.rev.pendientes.length ? "Has visto ya todas las pendientes de esta sesión." : "🎉 No queda ninguna canción con problemas por revisar."); return; }
+  if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+  S.sucio = false; $("rev-modal").hidden = true; S.modo = "editor"; abrir(p.nombre);
+}
+function avisoRevision() {
+  const p = S.nombre && S.rev.pendientes.find((x) => x.nombre === S.nombre);
+  $("aviso-rev").hidden = !p;
+  if (p) $("ar-motivos").textContent = "— " + p.motivos.join(" · ");
+}
+function pintarRevision() {
+  const cont = $("rev-lista"); cont.replaceChildren();
+  $("rev-resumen").textContent = S.rev.con_problemas + " de " + S.rev.total + " canciones con algo que repasar · " + S.rev.revisadas + " ya revisadas" + (S.rev.con_problemas > S.rev.pendientes.length ? " (se muestran las " + S.rev.pendientes.length + " más urgentes)" : "");
+  if (!S.rev.pendientes.length) cont.append(el("div", {className: "cola-vacia", textContent: "🎉 No hay canciones con problemas por revisar."}));
+  S.rev.pendientes.forEach((p) => {
+    const img = p.cover ? el("img", {src: urlMedio(p.nombre, p.cover), alt: "", loading: "lazy"}) : el("div", {className: "sin", textContent: "🎤"});
+    const ir = el("button", {className: "principal", textContent: "✏️ Revisar"});
+    ir.onclick = () => { if (S.sucio && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return; S.sucio = false; $("rev-modal").hidden = true; S.modo = "editor"; abrir(p.nombre); };
+    const ok = el("button", {textContent: "✔", title: "Ya está revisada: quitar de la cola"});
+    ok.onclick = async () => { await api("/api/revision/marcar", {c: p.nombre}); cargarRevision(); };
+    cont.append(el("div", {className: "cola-item"}, img, el("div", {}, el("div", {className: "t", textContent: (p.artista ? p.artista + " — " : "") + p.titulo}),
+      el("div", {className: "a", textContent: p.puntos + " puntos"}), el("div", {className: "n", textContent: p.motivos.join(" · ")})), el("div", {style: "display:flex;gap:6px"}, ir, ok)));
+  });
+}
+$("f-revision").onclick = async () => { $("rev-modal").hidden = false; await cargarRevision(); pintarRevision(); };
+$("rev-cerrar").onclick = () => { $("rev-modal").hidden = true; };
+$("rev-siguiente").onclick = irASiguienteRevision;
+$("ar-hecha").onclick = async () => { try { await api("/api/revision/marcar", {c: S.nombre}); } catch (e) { alert(e.message); return; } await cargarRevision(); irASiguienteRevision(); };
+$("ar-saltar").onclick = () => { S.revSaltadas.add(S.nombre); irASiguienteRevision(); };
 
 // ---------- Ajustes ----------
 async function cargarAjustes() {

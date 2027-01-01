@@ -56,6 +56,7 @@ flowchart LR
 ## ✨ Lo mejor
 
 - 🎶 **Letra sílaba a sílaba**, notas doradas con destellos, onda de cada micro, comentarios por frase y rachas 🔥.
+- 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
 - 📝 **Pega la letra buena y se alinea con el audio** (en el editor, sin corregir frase a frase).
 - 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.

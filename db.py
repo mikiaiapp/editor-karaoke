@@ -119,4 +119,5 @@ def _iniciar_passkeys():
         id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, cancion TEXT NOT NULL, titulo TEXT, artista TEXT,
         marcada_por TEXT, nota TEXT, fecha REAL NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelta REAL);
     CREATE INDEX IF NOT EXISTS idx_cola_usuario ON cola_edicion(usuario_id, estado);
+    CREATE TABLE IF NOT EXISTS revisadas(usuario_id INTEGER NOT NULL, cancion TEXT NOT NULL, fecha REAL NOT NULL, PRIMARY KEY(usuario_id, cancion));
     """)

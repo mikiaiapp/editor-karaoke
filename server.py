@@ -269,6 +269,76 @@ def guardar(uid, nombre, modelo):
     return {"ok": True}
 
 
+# ---------- Cola de revisión automática: qué canciones necesitan más repaso ----------
+_INVENTADA = re.compile(r"amara\.org|subt[ií]tul|suscr[ií]b|gracias por ver|^\W*(muchas )?gracias\W*$", re.I)     # lo mismo que el extractor descarta de Whisper
+_cache_revision = {}
+
+
+def analizar_revision(modelo):
+    """Puntos de «necesidad de repaso» de una canción y sus motivos: huecos largos sin letra, frases muy cortas, frases inventadas por
+    Whisper («gracias por ver»…), frases repetidas en bucle y dúos con las voces sin repartir."""
+    ls = sorted((l for l in modelo["lineas"] if l["notas"]), key=lambda l: l["notas"][0]["ini"])
+    if not ls:
+        return 100, ["sin letra"]
+    puntos, motivos = 0.0, []
+    tiempo = lambda l: (u.segundos(modelo, l["notas"][0]["ini"]), u.segundos(modelo, l["notas"][-1]["ini"] + l["notas"][-1]["dur"]))
+    texto = lambda l: "".join(n["txt"] for n in l["notas"]).strip()
+    huecos = [tiempo(b)[0] - tiempo(a)[1] for a, b in zip(ls, ls[1:])]
+    largos = [h for h in huecos if h >= 12]
+    if largos:
+        puntos += sum((min(h, 60) - 10) / 2 for h in largos)
+        motivos.append("%d hueco%s largo%s sin letra (el mayor, %d s)" % (len(largos), "" if len(largos) == 1 else "s", "" if len(largos) == 1 else "s", max(largos)))
+    cortas = [l for l in ls if len(l["notas"]) <= 1 or len(re.sub(r"\W", "", texto(l))) <= 2]
+    if len(cortas) >= 3 or (len(ls) > 5 and len(cortas) / len(ls) > 0.15):
+        puntos += min(30, 3 * len(cortas))
+        motivos.append("%d frases muy cortas" % len(cortas))
+    inventadas = [l for l in ls if _INVENTADA.search(texto(l))]
+    if inventadas:
+        puntos += 40 * len(inventadas)
+        motivos.append("%d frase%s típica%s inventada%s por Whisper («%s»)" % ((len(inventadas),) + (("", "", "") if len(inventadas) == 1 else ("s", "s", "s")) + (texto(inventadas[0])[:30],)))
+    seguidas = mayor = 1
+    for a, b in zip(ls, ls[1:]):
+        seguidas = seguidas + 1 if texto(a).lower() == texto(b).lower() and texto(a) else 1
+        mayor = max(mayor, seguidas)
+    if mayor >= 4:
+        puntos += 25
+        motivos.append("una frase repetida %d veces seguidas" % mayor)
+    voces = [l["voz"] for l in ls if l["voz"] in (1, 2)]
+    if modelo.get("cantantes") or 2 in voces:
+        menor = min(voces.count(1), voces.count(2)) if voces else 0
+        if len(voces) >= 6 and menor / len(voces) < 0.1:
+            puntos += 35
+            motivos.append("dúo con casi todas las frases de una sola voz")
+    return round(puntos), motivos
+
+
+def cola_revision(uid):
+    r = raiz(uid)
+    hechas = {f["cancion"] for f in db.q("SELECT cancion FROM revisadas WHERE usuario_id=?", (uid,))}
+    marcadas = {f["cancion"] for f in db.q("SELECT cancion FROM cola_edicion WHERE usuario_id=? AND estado='pendiente'", (uid,))}
+    res, total = [], 0
+    for c in listar(uid):
+        total += 1
+        if c["nombre"] in hechas:
+            continue
+        txt = txt_de(uid, c["nombre"])
+        if not txt:
+            continue
+        clave = (txt, os.path.getmtime(txt), os.path.getsize(txt))
+        if clave not in _cache_revision:
+            try:
+                _cache_revision[clave] = analizar_revision(u.leer_fichero(txt)[0])
+            except Exception:
+                _cache_revision[clave] = (0, [])
+        puntos, motivos = _cache_revision[clave]
+        if c["nombre"] in marcadas:
+            puntos, motivos = puntos + 50, ["marcada «A editar» desde el karaoke"] + motivos
+        if puntos > 0:
+            res.append({"nombre": c["nombre"], "titulo": c["titulo"], "artista": c["artista"], "cover": c.get("cover"), "puntos": puntos, "motivos": motivos})
+    res.sort(key=lambda x: -x["puntos"])
+    return {"total": total, "revisadas": len(hechas), "con_problemas": len(res), "pendientes": res[:60]}
+
+
 # ---------- Carátula: buscar en Deezer o subir una imagen ----------
 def _tipo_imagen(b):
     if b[:3] == b"\xff\xd8\xff":
@@ -671,6 +741,8 @@ class Manejador(BaseHTTPRequestHandler):
             if f.startswith(os.path.realpath(os.path.join(DATOS, "video")) + os.sep) and os.path.isfile(f):
                 return self._fichero(f)
             return self._json({"error": "no encontrado"}, 404)
+        if ruta == "/api/revision":
+            return self._json(cola_revision(uid))
         if ruta == "/api/caratulas/buscar":
             try:
                 return self._json({"resultados": caratulas_buscar(q.get("q", [""])[0])})
@@ -898,6 +970,14 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/revision/marcar":
+            if not carpeta_segura(uid, d.get("c", "")):
+                raise ValueError("canción no encontrada")
+            if d.get("hecha", True):
+                db.ejecutar("INSERT OR REPLACE INTO revisadas(usuario_id,cancion,fecha) VALUES(?,?,?)", (uid, d["c"], time.time()))
+            else:
+                db.ejecutar("DELETE FROM revisadas WHERE usuario_id=? AND cancion=?", (uid, d["c"]))
+            return self._json({"ok": True})
         if ruta == "/api/cancion/caratula":
             try:
                 return self._json(guardar_caratula(uid, d.get("c", ""), d.get("url"), d.get("imagen")))
