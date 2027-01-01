@@ -865,10 +865,13 @@ class Manejador(BaseHTTPRequestHandler):
             if not c:
                 raise ValueError("canción no encontrada")
             ini, fin = float(d["ini"]), float(d["fin"])
-            if fin - ini < 2 or fin - ini > 180:
-                raise ValueError("El tramo debe durar entre 2 segundos y 3 minutos.")
+            letra = str(d.get("letra") or "").strip()[:20000]
+            if fin - ini < 2 or fin - ini > (1500 if letra else 180):
+                raise ValueError("El tramo debe durar entre 2 segundos y " + ("25 minutos." if letra else "3 minutos."))
             datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", ""), "calidad": d.get("calidad", "normal")}
-            return self._json({"id": trabajos.encolar(uid, "tramo", "Reconocer %s (%s–%s)" % (d["c"][:40], int(ini), int(fin)), datos)})
+            if letra:
+                datos["letra"] = letra
+            return self._json({"id": trabajos.encolar(uid, "tramo", ("Alinear letra en %s (%s–%s)" if letra else "Reconocer %s (%s–%s)") % (d["c"][:40], int(ini), int(fin)), datos)})
         if ruta == "/api/trabajos/recortar":
             c = carpeta_segura(uid, d["c"])
             if not c:

@@ -113,6 +113,10 @@ def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note
                    "--local", str(base), "--salida", str(salida), "--idioma", d.get("idioma") or "es", "--calidad", d.get("calidad") or "normal"]
             if d.get("txt"):
                 cmd += ["--txt", d["txt"]]
+            if d.get("letra"):
+                letra = carpeta / f"{ident}.letra.tmp"
+                letra.write_text(d["letra"], encoding="utf-8")
+                cmd += ["--letra", str(letra)]
             if d.get("modelo"):
                 cmd += ["--modelo", d["modelo"]]
         note(f"{tipo} {ident}: " + (f"{d['cancion']} {d['ini']}-{d['fin']} s" if tipo == "tramo" else f"{len(d.get('carpetas') or []) or 'toda la biblioteca'}"))

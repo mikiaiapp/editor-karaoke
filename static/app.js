@@ -625,12 +625,14 @@ function estimarTramo(segundos, calidad, modelo) {
 function tiempoVideo() { return Math.round($("video").currentTime * 10) / 10; }
 $("t-ini").onclick = () => { $("t-ini-v").value = tiempoVideo(); };
 $("t-fin").onclick = () => { $("t-fin-v").value = tiempoVideo(); };
+$("t-toda").onclick = () => { $("t-ini-v").value = 0; $("t-fin-v").value = Math.round($("video").duration * 10) / 10 || ""; };
 $("t-ir").onclick = async () => {
   const ini = parseFloat($("t-ini-v").value), fin = parseFloat($("t-fin-v").value);
   if (!(fin > ini)) { $("t-estado").textContent = "Marca un inicio y un fin (el fin debe ser mayor)."; return; }
   if (S.sucio && !confirm("Tienes cambios sin guardar. Se aplicarán sobre ellos, pero guarda antes si quieres poder volver atrás. ¿Seguir?")) return;
   try {
-    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value});
+    const letra = $("t-letra").value.trim();
+    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value, letra});
     S.tramo = {id: r.id, nombre: S.nombre, ini, fin, inicio: Date.now()};
     $("t-resultado").hidden = true; $("t-ir").disabled = true;
     S.tramo.estimado = estimarTramo(fin - ini, $("t-calidad").value, $("t-modelo").value);
@@ -649,7 +651,8 @@ async function vigilarTramo() {
   const res = t.resultado;
   S.tramo.resultado = res;
   $("t-resultado").hidden = !res.lineas.length;
-  $("t-resumen").textContent = res.lineas.length ? res.lineas.length + " frases nuevas encontradas entre " + reloj(res.ini) + " y " + reloj(res.fin) : "";
+  $("t-resumen").textContent = res.lineas.length ? res.lineas.length + (res.acierto != null ? " frases alineadas con tu letra entre " : " frases nuevas encontradas entre ") + reloj(res.ini) + " y " + reloj(res.fin)
+    + (res.acierto != null ? " · " + res.acierto + " % de tus palabras coincide con lo que se oye" + (res.acierto < 50 ? " (poco: comprueba que es la letra de esta versión y el tramo)" : "") : "") : "";
   const ol = $("t-frases");
   ol.replaceChildren();
   res.lineas.forEach((l) => ol.append(el("li", {textContent: reloj(t0(l)) + "  " + textoLinea(l)})));

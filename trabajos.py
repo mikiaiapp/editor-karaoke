@@ -259,7 +259,7 @@ def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
                 m = re.match(r"^(\d+\|\w+\|)(.*)$", p)
                 _log(t["id"], m[1] + "🖥️ en el PC: " + m[2] if m else "🖥️ en el PC: " + p)
     finally:
-        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar"):
+        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar", ".letra.tmp"):
             try:
                 os.remove(ruta(ext))
             except OSError:
@@ -270,6 +270,8 @@ def _tramo_remoto(t, aj):
     d = t["datos"]
     pedido = {"cancion": d["cancion"].partition("::")[0], "txt": d.get("txt") or "", "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
               "calidad": d.get("calidad") or "normal"}
+    if d.get("letra"):
+        pedido["letra"] = d["letra"]
     res = _pedido_remoto(t, aj, pedido, 180)
     db.trabajo_set(t["id"], datos=dict(d, resultado=res))
     return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
@@ -312,7 +314,17 @@ def _tramo(t):
     if d.get("txt"):
         cmd += ["--txt", d["txt"]]
     cmd += ["--calidad", calidad]
+    letra = None
+    if d.get("letra"):
+        letra = os.path.join(DATOS, "procesado", "letra_%d.txt" % t["id"])
+        open(letra, "w", encoding="utf-8").write(d["letra"])
+        cmd += ["--letra", letra]
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
+    if letra:
+        try:
+            os.remove(letra)
+        except OSError:
+            pass
     if codigo != 0 or not os.path.exists(salida):
         raise RuntimeError("; ".join(l for l in lineas[-3:] if l.strip())[:300] or "falló el reconocimiento")
     res = json.load(open(salida, encoding="utf-8"))

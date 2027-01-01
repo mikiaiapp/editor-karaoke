@@ -68,9 +68,10 @@ def main():
     p.add_argument("--modelo", default=None)
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--txt", default=None)
+    p.add_argument("--letra", type=Path, default=None, help="letra pegada (una frase por línea): se alinea con lo que se oye en lugar de usar lo que reconoce Whisper")
     p.add_argument("--calidad", default="normal", choices=sorted(CALIDADES))
     a = p.parse_args()
-    if a.fin - a.ini < 2:
+    if a.fin - a.ini < 2 or a.fin - a.ini > (1500 if a.letra else 180):
         raise SystemExit("El tramo es demasiado corto (mínimo 2 segundos).")
     txt = (a.cancion / a.txt) if a.txt else sorted(f for f in a.cancion.glob("*.txt"))[0]
     modelo, _ = U.leer_fichero(str(txt))
@@ -109,6 +110,8 @@ def main():
         tools.whisper = WhisperModel(tools.model_name, device=tools.device, download_root=str(tools.models / "whisper"), compute_type=tipo)
         idioma = None if a.idioma == "auto" else a.idioma
         prompt = pista(modelo, a.ini, a.fin)
+        if a.letra:                       # la letra pegada es la mejor pista de vocabulario y nombres propios
+            prompt = " ".join(" ".join(palabras_linea) for _, palabras_linea in E.read_lyrics(a.letra)[0])[:400]
         total = max(1.0, len(muestras) / E.RATE)
         progreso(25, "transcribir", "transcribiendo la letra")
         palabras, info = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt, a.calidad,
@@ -139,7 +142,15 @@ def main():
             progreso(100, "hecho", "sin letra en ese tramo")
             return 0
         progreso(95, "tono", "sacando el tono de cada sílaba")
-        frases = E.split_phrases(palabras, 0.7)
+        acierto = None
+        if a.letra:
+            # letra buena pegada: los tiempos salen de lo que se oye y el texto es el escrito (las palabras no oídas se reparten en el hueco)
+            lineas_letra, _ = E.read_lyrics(a.letra)
+            if not lineas_letra:
+                raise SystemExit("La letra pegada está vacía.")
+            frases, acierto = E.align(lineas_letra, palabras)
+        else:
+            frases = E.split_phrases(palabras, 0.7)
         for f in frases:
             f["who"] = None
         notas = E.build_notes(frases, muestras, idioma)
@@ -150,8 +161,8 @@ def main():
         dur = max(1, int(round(((ini0 + n["b"]) * 1000 - modelo["gap"]) / beat)) - ini - 1)
         lineas.setdefault(n["line"], []).append({"t": ":", "ini": ini, "dur": dur, "tono": int(n["tone"]), "txt": n["text"]})
     res = [{"voz": 1, "notas": ns, "corte": None} for _, ns in sorted(lineas.items())]
-    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma}, ensure_ascii=False), encoding="utf-8")
-    progreso(100, "hecho", "hecho: %d frases" % len(res))
+    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma, "acierto": None if acierto is None else round(acierto)}, ensure_ascii=False), encoding="utf-8")
+    progreso(100, "hecho", "hecho: %d frases" % len(res) + ("" if acierto is None else " (%d %% de la letra coincide con lo que se oye)" % acierto))
     return 0
 
 
