@@ -14,6 +14,7 @@ sys.path.insert(0, str(AQUI.parent))
 import numpy as np                      # noqa: E402
 import extraer as E                     # noqa: E402
 import ultrastar as U                   # noqa: E402
+import letra as LETRA                   # noqa: E402
 
 RELLENO = 2.0        # segundos de más a cada lado del tramo (contexto para Whisper)
 # calidad → (haz de búsqueda, candidatos, temperaturas de reintento): «rapida» es unas 2-3 veces más rápida que «fondo»
@@ -69,6 +70,7 @@ def main():
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--txt", default=None)
     p.add_argument("--letra", type=Path, default=None, help="letra pegada (una frase por línea): se alinea con lo que se oye en lugar de usar lo que reconoce Whisper")
+    p.add_argument("--con-coros", action="store_true", help="conserva los coros entre paréntesis de la letra pegada (por defecto se quitan)")
     p.add_argument("--calidad", default="normal", choices=sorted(CALIDADES))
     a = p.parse_args()
     if a.fin - a.ini < 2 or a.fin - a.ini > (1500 if a.letra else 180):
@@ -111,7 +113,7 @@ def main():
         idioma = None if a.idioma == "auto" else a.idioma
         prompt = pista(modelo, a.ini, a.fin)
         if a.letra:                       # la letra pegada es la mejor pista de vocabulario y nombres propios
-            prompt = " ".join(" ".join(palabras_linea) for _, palabras_linea in E.read_lyrics(a.letra)[0])[:400]
+            prompt = " ".join(" ".join(ws) for _, ws in LETRA.lineas_de(a.letra.read_text(encoding="utf-8-sig", errors="replace"), a.con_coros)[0])[:400]
         total = max(1.0, len(muestras) / E.RATE)
         progreso(25, "transcribir", "transcribiendo la letra")
         palabras, info = escuchar(tools, tmp / "voz16.wav", muestras, idioma, prompt, a.calidad,
@@ -145,11 +147,24 @@ def main():
         acierto, coincide, informe_letra = None, [], {}
         if a.letra:
             # letra buena pegada: los tiempos salen de lo que se oye y el texto es el escrito (las palabras no oídas se reparten en el hueco)
-            informe_letra = {}
-            lineas_letra, _ = E.read_lyrics(a.letra, informe_letra)
+            texto_letra = a.letra.read_text(encoding="utf-8-sig", errors="replace")
+            informe_letra = LETRA.limpiar(texto_letra, a.con_coros)[1]
+            lineas_letra, _ = LETRA.lineas_de(texto_letra, a.con_coros)
             if not lineas_letra:
                 raise SystemExit("La letra pegada está vacía.")
-            frases, acierto = E.align(lineas_letra, palabras)
+
+            def con_voz(x, y):          # tramos con voz (en la voz separada) entre x e y: ahí se reparten las palabras que Whisper no oyó
+                cortes, t = [], x
+                while t < y:
+                    fin = min(y, t + 0.1)
+                    if E.loudness(muestras, t, fin) > -45:
+                        if cortes and abs(cortes[-1][1] - t) < 1e-6:
+                            cortes[-1] = (cortes[-1][0], fin)
+                        else:
+                            cortes.append((t, fin))
+                    t = fin
+                return cortes
+            frases, acierto = LETRA.alinear(lineas_letra, palabras, con_voz)
             # por frase: qué parte de sus palabras se oyó de verdad cerca del instante asignado (las demás se repartieron en el hueco)
             for f in frases:
                 ok = sum(1 for s0, _e, w in f["words"] if any(E.normal(h[2]) == E.normal(w) and abs(h[0] - s0) < 0.8 for h in palabras))

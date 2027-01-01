@@ -81,14 +81,14 @@ def normal(word):
     return "".join(c for c in text if c.isalnum())
 
 
-def read_lyrics(path, report=None):
+def read_lyrics(path, report=None, conservar_coros=False):
     """Letra escrita a mano: una frase por línea y, en dúos, marcas [Nombre] o [ambos] al principio. Antes se limpia (encabezados de sección
     como [Estribillo], repeticiones «x2»); si se pasa `report` (un dict) se rellena con lo que se ha tocado."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         text = path.read_text(encoding="cp1252")
-    text, info = letra.limpiar(text)
+    text, info = letra.limpiar(text, conservar_coros)
     if report is not None:
         report.update(info)
     lines, singers, who = [], [], None

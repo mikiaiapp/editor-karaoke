@@ -742,13 +742,14 @@ async function analizarLetra() {
   const letra = $("t-letra").value.trim(), caja = $("t-letra-informe");
   if (!letra) { caja.hidden = true; return; }
   try {
-    const r = await api("/api/letra/analizar", {c: S.nombre, letra});
+    const r = await api("/api/letra/analizar", {c: S.nombre, letra, coros: $("t-coros").checked});
     caja.hidden = false; caja.replaceChildren(
       el("div", {textContent: (r.ok ? "📝 " + r.lineas + " frases · " + r.palabras + " palabras" : "⚠️ Letra vacía") + (r.parecido != null ? " · coincide un " + r.parecido + " % con la letra actual" : "")}),
       ...r.avisos.map((a) => el("div", {className: "av", textContent: "⚠️ " + a})));
     if (r.ok && !r.avisos.length) caja.append(el("div", {textContent: "✅ Todo en orden: lista para alinear."}));
   } catch (e) { caja.hidden = false; caja.textContent = "⚠️ " + e.message; }
 }
+$("t-coros").onchange = analizarLetra;
 $("t-letra").addEventListener("input", () => { clearTimeout(temporizadorLetra); temporizadorLetra = setTimeout(analizarLetra, 700); });
 $("t-letra-archivo").onclick = () => $("t-letra-file").click();
 $("t-letra-file").onchange = async () => {
@@ -767,7 +768,7 @@ $("t-ir").onclick = async () => {
   if (S.sucio && !confirm("Tienes cambios sin guardar. Se aplicarán sobre ellos, pero guarda antes si quieres poder volver atrás. ¿Seguir?")) return;
   try {
     const letra = $("t-letra").value.trim();
-    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value, letra});
+    const r = await api("/api/trabajos/tramo", {c: S.nombre, ini, fin, modelo: $("t-modelo").value, calidad: $("t-calidad").value, letra, coros: $("t-coros").checked});
     S.tramo = {id: r.id, nombre: S.nombre, ini, fin, inicio: Date.now()};
     $("t-resultado").hidden = true; $("t-ir").disabled = true;
     S.tramo.estimado = estimarTramo(fin - ini, $("t-calidad").value, $("t-modelo").value);
@@ -794,6 +795,8 @@ async function vigilarTramo() {
     const dudosa = l.coincide != null && l.coincide < 50;
     ol.append(el("li", {textContent: (dudosa ? "⚠️ " : "") + reloj(t0(l)) + "  " + textoLinea(l) + (l.coincide != null ? "  (" + l.coincide + " % oído)" : ""), className: dudosa ? "dudosa" : "", title: dudosa ? "Casi no se oye esta frase en el audio en ese punto: el tiempo es una estimación, revísalo" : ""}));
   });
+  document.querySelectorAll("#t-resultado .aviso-pc").forEach((x) => x.remove());
+  if (res.aviso) $("t-resumen").after(el("p", {className: "informe-letra aviso-pc", textContent: "ℹ️ " + res.aviso}));
   const sin = res.lineas.filter((l) => l.coincide != null && l.coincide < 50).length;
   if (sin) $("t-resumen").textContent += " · ⚠️ " + sin + " frase" + (sin > 1 ? "s" : "") + " con el tiempo estimado (poco oído en el audio)";
 }

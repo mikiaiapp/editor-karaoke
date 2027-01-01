@@ -266,14 +266,66 @@ def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
                 pass
 
 
+def _alinear_letra_en_servidor(d, res):
+    """El PC tiene una versión antigua de tramo.py y ha ignorado la letra pegada: se alinea aquí sobre las palabras que sí reconoció (los
+    tiempos de las no oídas se reparten en los huecos; el tono de cada una es el de la palabra oída más cercana)."""
+    import statistics
+    import ultrastar as u
+    from procesado import letra as L
+    modelo = u.leer_fichero(os.path.join(d["cancion_ruta"], d["txt"]))[0]
+    bpm = float(str(modelo["bpm"]).replace(",", ".")) or 300.0
+    oidas, tonos = [], []
+    for linea in res.get("lineas", []):
+        palabra, a, b, ts = "", None, None, []
+        for i, n in enumerate(linea["notas"]):
+            s0, s1 = u.segundos(modelo, n["ini"]), u.segundos(modelo, n["ini"] + n["dur"])
+            a = s0 if a is None else a
+            palabra, b = palabra + n["txt"], s1
+            ts.append(n["tono"])
+            if n["txt"].endswith(" ") or i == len(linea["notas"]) - 1:
+                oidas.append((a, b, palabra.strip(), False))
+                tonos.append((a, statistics.median(ts)))
+                palabra, a, ts = "", None, []
+    lineas, _ = L.lineas_de(d["letra"], bool(d.get("coros")))
+    if not lineas:
+        raise RuntimeError("La letra pegada está vacía.")
+    frases, acierto = L.alinear(lineas, oidas)
+    beat = 15000.0 / bpm
+    salida = []
+    for f in frases:
+        notas, bien = [], 0
+        for s0, s1, w in f["words"]:
+            bien += any(L.normal(h[2]) == L.normal(w) and abs(h[0] - s0) < 0.8 for h in oidas)
+            partes = u.silabear(w)
+            total = sum(len(p) for p in partes) or 1
+            tono = int(round(min(tonos, key=lambda x: abs(x[0] - s0))[1])) if tonos else 0
+            x = s0
+            for k, parte in enumerate(partes):
+                y = x + (s1 - s0) * len(parte) / total
+                ini = int(round((x * 1000 - modelo["gap"]) / beat))
+                dur = max(1, int(round((y * 1000 - modelo["gap"]) / beat)) - ini - 1)
+                notas.append({"t": ":", "ini": max(0, ini), "dur": dur, "tono": tono, "txt": parte + (" " if k == len(partes) - 1 else "")})
+                x = y
+        if notas:
+            salida.append({"voz": 1, "notas": notas, "corte": None, "coincide": round(100 * bien / max(1, len(f["words"])))})
+    return {"lineas": salida, "palabras": len(oidas), "ini": res.get("ini", 0), "fin": res.get("fin", 0), "idioma": res.get("idioma"), "acierto": round(acierto),
+            "informe_letra": L.limpiar(d["letra"], bool(d.get("coros")))[1],
+            "aviso": "El programa del PC es de una versión antigua (no conoce la letra pegada): la letra se ha alineado en el servidor sobre lo que el PC oyó, y el tono de las palabras no oídas es aproximado. Vuelve a ejecutar Instalar_automatico.bat en el PC para el alineado completo."}
+
+
 def _tramo_remoto(t, aj):
     d = t["datos"]
     pedido = {"cancion": d["cancion"].partition("::")[0], "txt": d.get("txt") or "", "ini": d["ini"], "fin": d["fin"], "idioma": d.get("idioma") or aj["idioma"], "modelo": d.get("modelo") or aj["modelo"],
               "calidad": d.get("calidad") or "normal"}
     if d.get("letra"):
         pedido["letra"] = d["letra"]
+        pedido["coros"] = bool(d.get("coros"))
     res = _pedido_remoto(t, aj, pedido, 180)
+    if d.get("letra") and "acierto" not in res:
+        res = _alinear_letra_en_servidor(d, res)
     db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+    if d.get("letra") and res.get("aviso"):
+        return "%d frases alineadas con tu letra (PC antiguo: alineado en el servidor)" % len(res["lineas"])
     return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
 
 
@@ -318,7 +370,7 @@ def _tramo(t):
     if d.get("letra"):
         letra = os.path.join(DATOS, "procesado", "letra_%d.txt" % t["id"])
         open(letra, "w", encoding="utf-8").write(d["letra"])
-        cmd += ["--letra", letra]
+        cmd += ["--letra", letra] + (["--con-coros"] if d.get("coros") else [])
     codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
     if letra:
         try:

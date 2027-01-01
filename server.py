@@ -978,7 +978,7 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ValueError("canción no encontrada")
             modelo = u.leer_fichero(txt)[0]
             actual = " ".join("".join(n["txt"] for n in l["notas"]) for l in modelo["lineas"])
-            return self._json(letra_mod.analizar(str(d.get("letra") or "")[:40000], actual))
+            return self._json(letra_mod.analizar(str(d.get("letra") or "")[:40000], actual, bool(d.get("coros"))))
         if ruta == "/api/ortografia":
             palabras = [str(p)[:40] for p in (d.get("palabras") or [])[:3000]]
             ign = [f["palabra"] for f in db.q("SELECT palabra FROM orto_ignoradas WHERE usuario_id=?", (uid,))]
@@ -1065,6 +1065,7 @@ class Manejador(BaseHTTPRequestHandler):
             datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "ini": ini, "fin": fin, "idioma": d.get("idioma", ""), "modelo": d.get("modelo", ""), "calidad": d.get("calidad", "normal")}
             if letra:
                 datos["letra"] = letra
+                datos["coros"] = bool(d.get("coros"))
             return self._json({"id": trabajos.encolar(uid, "tramo", ("Alinear letra en %s (%s–%s)" if letra else "Reconocer %s (%s–%s)") % (d["c"][:40], int(ini), int(fin)), datos)})
         if ruta == "/api/trabajos/recortar":
             c = carpeta_segura(uid, d["c"])

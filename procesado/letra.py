@@ -15,18 +15,39 @@ def normal(palabra):
     return "".join(c for c in t if c.isalnum())
 
 
-def limpiar(texto):
+# letras cirílicas que parecen latinas (se cuelan al copiar letras de internet: «shе» con una «е» rusa) → la latina
+_PARECIDAS = dict(zip("аеорсхуіѕјАВЕКМНОРСТХ", "aeopcxyisjABEKMHOPCTX"))
+RE_COROS = re.compile(r"\s*\([^()]*\)")
+
+
+def _arreglar_palabras(linea):
+    def una(m):
+        w = m.group(0)
+        return "".join(_PARECIDAS.get(c, c) for c in w) if re.search(r"[A-Za-z]", w) else w
+    return re.sub(r"\S+", una, linea).replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+
+
+def limpiar(texto, conservar_coros=False):
     """(texto limpio, informe): quita encabezados de sección («[Estribillo]», «Verso 2:», «(Intro)»), expande las repeticiones («(x2)», «bis»),
-    junta espacios y elimina líneas vacías repetidas. El informe dice qué se ha tocado para poder enseñárselo al usuario."""
-    salida, secciones, repeticiones = [], [], 0
+    quita los coros entre paréntesis («(Uh-huh)») salvo que se pida conservarlos, arregla letras cirílicas coladas y junta espacios.
+    El informe dice qué se ha tocado para poder enseñárselo al usuario."""
+    salida, secciones, repeticiones, coros = [], [], 0, 0
     for crudo in texto.replace("\r", "").replace("﻿", "").split("\n"):
-        linea = crudo.strip()
+        linea = _arreglar_palabras(crudo.strip())
         if not linea:
             continue
         m = RE_REPITE.search(linea)
         if RE_SECCION.match(linea[:m.start()] if m else linea):
             secciones.append(linea[:40])
             continue
+        if not conservar_coros:
+            sin = RE_COROS.sub("", linea).strip()
+            if sin != linea:
+                coros += len(RE_COROS.findall(linea))
+                linea = sin
+                if not linea:
+                    continue
+                m = RE_REPITE.search(linea)
         veces = 1
         if m:
             n = next((g for g in m.groups() if g), None)
@@ -36,12 +57,114 @@ def limpiar(texto):
                 continue
             repeticiones += veces - 1
         salida.extend([re.sub(r"\s+", " ", linea)] * veces)
-    return "\n".join(salida), {"secciones": secciones, "repeticiones": repeticiones}
+    return "\n".join(salida), {"secciones": secciones, "repeticiones": repeticiones, "coros": coros}
 
 
-def analizar(texto, letra_actual=""):
+def lineas_de(texto, conservar_coros=False):
+    """([(quién, [palabras])], cantantes) de una letra: «quién» es 1 o 2 si la línea empieza por [Nombre] (cantante de un dúo), 3 = ambos, None si no hay marca."""
+    limpio, _ = limpiar(texto, conservar_coros)
+    res, singers, quien = [], [], None
+    for linea in limpio.split("\n"):
+        m = re.match(r"\[([^\]]+)\]\s*:?", linea)
+        if m:
+            etiqueta = m.group(1).strip()
+            linea = linea[m.end():].strip()
+            if etiqueta.lower() in ("ambos", "los dos", "todos"):
+                quien = 3
+            else:
+                if etiqueta not in singers:
+                    singers.append(etiqueta)
+                quien = min(singers.index(etiqueta) + 1, 2)
+        palabras = [w for w in linea.split() if normal(w)]
+        if palabras:
+            res.append((quien, palabras))
+    return res, singers[:2]
+
+
+def _hueco(run, antes, despues, actividad):
+    """Tiempos (ini, fin) de las palabras no oídas `run` = [(línea, palabra)] entre dos palabras oídas. Con `actividad(a, b)` (tramos con voz
+    entre a y b) se reparten por el tiempo con voz; sin ella, por frases con pausas entre ellas."""
+    n = len(run)
+    if antes is None:
+        antes = max(0.0, (despues or 0.0) - 0.45 * n)
+    if despues is None:
+        despues = antes + 0.45 * n
+    despues = max(despues, antes + 0.05 * n)
+    t = [None] * n
+    if actividad:
+        tramos = [(a, b) for a, b in actividad(antes, despues) if b - a > 0.02]
+        total = sum(b - a for a, b in tramos)
+        if total >= 0.12 * n:
+            def real(v):
+                for a, b in tramos:
+                    if v <= b - a:
+                        return a + v
+                    v -= b - a
+                return tramos[-1][1]
+            paso = total / n
+            return [(real(k * paso), real((k + 1) * paso)) for k in range(n)]
+    grupos = []
+    for k, (li, _) in enumerate(run):
+        if grupos and grupos[-1][0] == li:
+            grupos[-1][1].append(k)
+        else:
+            grupos.append((li, [k]))
+    dur = [len(idx) * 0.4 for _, idx in grupos]
+    suma, T = sum(dur), despues - antes
+    if suma > T:
+        dur = [d * T / suma for d in dur]
+        pausa = 0.0
+    else:
+        pausa = (T - suma) / (len(grupos) + 1)
+    x = antes + pausa
+    for (li, idx), d in zip(grupos, dur):
+        paso = d / len(idx)
+        for q, k in enumerate(idx):
+            t[k] = (x + q * paso, x + (q + 1) * paso)
+        x += d + pausa
+    return t
+
+
+def alinear(lineas, oidas, actividad=None):
+    """Pone tiempos a la letra escrita usando las palabras reconocidas en el audio [(ini, fin, palabra, …)]. Devuelve las frases
+    [{"who", "words": [[ini, fin, palabra]]}] y el % de palabras que coinciden con lo oído. Lo que Whisper no oyó se reparte en los
+    huecos entre palabras oídas (por el tiempo con voz si se da `actividad`), así la letra sale siempre entera."""
+    escritas = [(w, i) for i, (_, ws) in enumerate(lineas) for w in ws]
+    m = difflib.SequenceMatcher(None, [normal(w) for w, _ in escritas], [normal(h[2]) for h in oidas], autojunk=False)
+    tiempos = [None] * len(escritas)
+    acierto = 0
+    for op, a, b, c, d in m.get_opcodes():
+        if op == "equal":
+            acierto += b - a
+            for k in range(b - a):
+                tiempos[a + k] = tuple(oidas[c + k][:2])
+        elif op == "replace" and (b - a) <= 2 * (d - c):          # trozo parecido en tamaño: se reparte sobre lo oído (palabras mal oídas)
+            ini, fin = oidas[c][0], oidas[d - 1][1]
+            paso = (fin - ini) / (b - a)
+            for k in range(b - a):
+                tiempos[a + k] = (ini + k * paso, ini + (k + 1) * paso)
+    i = 0
+    while i < len(tiempos):
+        if tiempos[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < len(tiempos) and tiempos[j] is None:
+            j += 1
+        antes = tiempos[i - 1][1] if i else None
+        despues = tiempos[j][0] if j < len(tiempos) else None
+        for k, tt in enumerate(_hueco(escritas[i:j], antes, despues, actividad)):
+            tiempos[i + k] = tt
+        i = j
+    frases = [{"who": quien, "words": []} for quien, _ in lineas]
+    for (palabra, linea), (a, b) in zip(escritas, tiempos):
+        frases[linea]["words"].append([a, b, palabra])
+    return frases, 100 * acierto / max(1, len(escritas))
+
+
+def analizar(texto, letra_actual="", conservar_coros=False):
     """Informe de una letra antes de alinearla: líneas, palabras, lo que se ha limpiado, avisos y cuánto se parece a la letra que ya tiene la canción."""
-    limpio, inf = limpiar(texto)
+    limpio, inf = limpiar(texto, conservar_coros)
     lineas = [l for l in limpio.split("\n") if l.strip()]
     palabras = [w for l in lineas for w in l.split() if normal(w)]
     avisos = []
@@ -63,6 +186,8 @@ def analizar(texto, letra_actual=""):
             break
     if inf["secciones"]:
         avisos.append("Se han quitado %d encabezados de sección (%s)." % (len(inf["secciones"]), ", ".join(dict.fromkeys(inf["secciones"]))[:80]))
+    if inf.get("coros"):
+        avisos.append("Se han quitado %d coros entre paréntesis («(Uh-huh)»…): no se cantan en el karaoke." % inf["coros"])
     if inf["repeticiones"]:
         avisos.append("Se han repetido %d frases marcadas con «x2» / «bis»." % inf["repeticiones"])
     parecido = None

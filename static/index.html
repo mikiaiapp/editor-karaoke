@@ -180,10 +180,11 @@
       </div>
       <div class="fila"><button id="t-toda" type="button" title="Pone el inicio al principio y el fin al final de la canción">🎼 Toda la canción</button></div>
       <details class="info" id="t-letra-caja"><summary>📝 Tengo la letra buena: pegarla y alinearla con el audio</summary>
+        <label class="check" title="Por defecto se quitan los coros entre paréntesis, como «(Uh-huh)», porque no se cantan en el karaoke"><input type="checkbox" id="t-coros"> Conservar también los coros entre paréntesis</label>
         <div class="fila"><button id="t-letra-archivo" type="button">📎 Subir un archivo .txt con la letra</button><input id="t-letra-file" type="file" accept=".txt,text/plain" hidden></div>
         <div id="t-letra-informe" class="informe-letra" hidden></div>
         <textarea id="t-letra" rows="8" placeholder="Pega aquí la letra del tramo (o de toda la canción): una frase por línea. Se respetan tus palabras y solo se toman del audio los tiempos."></textarea>
-        <p class="nota">La app escucha el audio, coloca cada palabra de tu letra donde suena y vuelve a sacar el tono. Las marcas [Nombre] se ignoran (las voces de un dúo se reparten después). Sin letra pegada, se reconoce lo que se oye como siempre.</p>
+        <p class="nota">La app escucha el audio, coloca cada palabra de tu letra donde suena (las que no oye las reparte por donde hay voz, así la letra sale ENTERA) y vuelve a sacar el tono. Las marcas [Nombre] se ignoran (las voces de un dúo se reparten después). Sin letra pegada, se reconoce lo que se oye como siempre.</p>
       </details>
       <p class="nota">ℹ️ Marca el tramo en el vídeo (o toca un hueco rojo del mapa). Se propone la letra nueva y solo sustituye las frases de ese tramo si pulsas «Aplicar»; se puede deshacer.</p>
       <div id="t-estado" class="estado"></div>
