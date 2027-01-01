@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual de Usuario - UltraStar Miki</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Outfit:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #1e293b;
+            --gold: #c9a96e;
+            --gold-dark: #a68b5a;
+            --paper: #ffffff;
+            --paper-dark: #f8fafc;
+            --border: #e2e8f0;
+            --slate: #64748b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            line-height: 1.6;
+            color: var(--ink);
+            background-color: var(--paper-dark);
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 3rem auto;
+            background: white;
+            padding: 4rem;
+            border-radius: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            border-bottom: 2px solid var(--paper-dark);
+            padding-bottom: 2rem;
+        }
+
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 3rem;
+            color: var(--ink);
+            margin: 0;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            color: var(--gold-dark);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            font-size: 0.9rem;
+            margin-top: 0.5rem;
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.8rem;
+            border-left: 4px solid var(--gold);
+            padding-left: 1rem;
+            margin-top: 3rem;
+            margin-bottom: 1.5rem;
+        }
+
+        h3 {
+            font-size: 1.3rem;
+            color: var(--ink);
+            margin-top: 2rem;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            color: var(--slate);
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 12px;
+            margin: 2rem 0;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            border: 1px solid var(--border);
+        }
+
+        .tip {
+            background: rgba(201, 169, 110, 0.1);
+            border-left: 4px solid var(--gold);
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin: 2rem 0;
+        }
+
+        .tip strong {
+            color: var(--gold-dark);
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+
+        ul, ol {
+            margin-bottom: 1.5rem;
+            padding-left: 1.5rem;
+        }
+
+        li {
+            margin-bottom: 0.75rem;
+            color: var(--slate);
+        }
+
+        code {
+            background: var(--paper-dark);
+            padding: 0.2rem 0.4rem;
+            border-radius: 4px;
+            font-family: monospace;
+            color: var(--ink);
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 5rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.85rem;
+            color: var(--slate);
+        }
+
+        @media print {
+            body { background: white; }
+            .container { 
+                box-shadow: none; 
+                border: none; 
+                margin: 0; 
+                padding: 0;
+                width: 100%;
+            }
+            .no-print { display: none; }
+        }
+
+        .print-btn {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background: var(--ink);
+            color: white;
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .print-btn:hover {
+            transform: translateY(-2px);
+            background: var(--gold-dark);
+        }
+
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+        th { background: var(--paper-dark); }
+        blockquote.tip { border-left: 4px solid var(--gold); background: var(--paper-dark); margin: 1rem 0; padding: 0.6rem 1rem; }
+
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+        th { background: var(--paper-dark); }
+        blockquote.tip { border-left: 4px solid var(--gold); background: var(--paper-dark); margin: 1rem 0; padding: 0.6rem 1rem; }
+    </style>
+</head>
+<body>
+
+    <button class="print-btn no-print" onclick="window.print()">
+        🖨️ Guardar como PDF
+    </button>
+
+    <div class="container">
+        <header>
+            <h1>UltraStar Miki</h1>
+            <div class="subtitle">Manual de Usuario venero de 2027.</div>
+        </header>
+
+<p><strong>Versión enero de 2027.</strong> Resumen de uso; el detalle está en la <a href="docs/guia-de-uso.md">guía de uso</a>, la <a href="docs/instalacion.md">instalación</a>, la <a href="docs/android-tv.md">app de Android TV</a> y las <a href="docs/preguntas-frecuentes.md">preguntas frecuentes</a>. Funcionamiento por dentro: <a href="docs/FUNCIONAMIENTO.md"><code>docs/FUNCIONAMIENTO.md</code></a>.</p>
+<hr />
+<h2>1. Qué hace</h2>
+<p>UltraStar Miki es tu <strong>karaoke de casa</strong>: cantas con puntos en el navegador o en la tele, <strong>bajas vídeos de YouTube</strong>, la IA los <strong>convierte en canciones</strong> (letra y notas) y tú las <strong>corriges</strong> en un editor. Sin suscripciones.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: center;">Web (PC, iPad, iPhone)</th>
+<th style="text-align: center;">Android TV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cantar con puntos, dúos y modo fiesta</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td>Biblioteca, favoritas, novedades, puntuaciones compartidas</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td>Descargar de YouTube y convertir</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td>Editar canciones</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">abre la web</td>
+</tr>
+<tr>
+<td>Micrófonos de karaoke USB</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">✅</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>2. Empezar</h2>
+<ol>
+<li>Instala la app con Docker siguiendo la <a href="docs/instalacion.md">guía de instalación</a> y abre <code>http://&lt;tu-servidor&gt;:8097</code>.</li>
+<li><strong>Crea tu cuenta</strong> (la primera es la administradora), verifica el correo si lo configuraste y, si quieres, activa el <strong>doble factor</strong> y <strong>Face ID / huella</strong> en <em>Ajustes → Mi cuenta</em>.</li>
+<li>En <em>Ajustes</em> elige tus <strong>carpetas</strong> de canciones y de descargas.</li>
+<li>Para cantar desde el navegador con micrófono hace falta <strong>HTTPS</strong> (o abrirla en el propio equipo).</li>
+</ol>
+<hr />
+<h2>3. Cantar</h2>
+<ul>
+<li>Elige una canción en la <strong>biblioteca</strong> (orden, artistas, <strong>novedades</strong>, listas, favoritas, filtro <em>simples/dúos</em>) y mira la <strong>pantalla previa</strong> (voces, consejo, escucha del estribillo).</li>
+<li>Mientras cantas ves la <strong>letra sílaba a sílaba</strong>, las <strong>notas</strong> y tu <strong>onda</strong>; ganas <strong>puntos</strong> y <strong>rachas</strong>. Uno o dos cantantes; en un dúo se elige quién canta cada voz.</li>
+<li><strong>Puntos:</strong> récords, clasificación, logros y consejos. <strong>Fiesta:</strong> turnos entre varios jugadores. Las puntuaciones se <strong>comparten con la app de la tele</strong>.</li>
+</ul>
+<hr />
+<h2>4. Preparar canciones</h2>
+<h3>Descargar</h3>
+<p>En <strong>Descargas</strong>, pega un enlace de YouTube (un vídeo o una lista entera). Se guarda en tu biblioteca; el número rojo indica trabajos en curso.</p>
+<h3>Convertir en canción</h3>
+<p>Los vídeos de la carpeta <strong>Nuevas</strong> se convierten (letra y notas por IA). <strong>Con tarjeta gráfica NVIDIA es rápido; sin ella, lento</strong> (horas). Puedes usar un <strong>PC ayudante</strong> con GPU (ver <a href="docs/pc-con-gpu.md">PC con GPU</a>).</p>
+<h3>Editar</h3>
+<ul>
+<li>Corrige la <strong>letra</strong> con el vídeo sonando; pega la letra buena y <strong>alinéala con el audio</strong>; busca letras en internet; <strong>revisión ortográfica</strong>.</li>
+<li><strong>Línea de tiempo con la onda:</strong> arrastra cada frase o sus bordes (con ratón o dedo).</li>
+<li><strong>Dúos:</strong> reparte las voces por encabezados o <strong>por el timbre</strong>. Quita frases, recorta el principio y el final.</li>
+<li><strong>Reconocer un tramo a fondo</strong> (rápida, equilibrada o a fondo) para arreglar una zona mal entendida.</li>
+<li>Título, artista, género, año, idioma y <strong>carátula</strong>.</li>
+<li>La <strong>cola de revisión</strong> te lleva a lo que más falla (huecos, frases cortas o inventadas, dúos sin voces).</li>
+</ul>
+<blockquote class="tip">
+<p><strong>Consejo:</strong> Borrar una canción <strong>no la elimina</strong>: va a la carpeta <code>.papelera</code>.</p>
+</blockquote>
+<hr />
+<h2>5. En la tele (Android TV)</h2>
+<p>Instala <strong>Karaoke Miki</strong> como explica <a href="docs/android-tv.md">la guía de Android TV</a>, indica tu carpeta de red y canta con micrófonos USB. Desde la tele puedes <strong>marcar una canción para editar</strong> (aparece en la web) o borrarla con confirmación.</p>
+<hr />
+<h2>6. Varias personas</h2>
+<p>Cada persona tiene su cuenta, sus favoritas y sus trabajos; la biblioteca y los récords son comunes. El administrador decide si el registro está abierto.</p>
+<hr />
+<h2>7. En el móvil</h2>
+<p>La web se instala como app; en el móvil el karaoke se juega en <strong>horizontal</strong>, la pantalla se mantiene encendida y puedes actualizar deslizando hacia abajo. En iPhone, deja el permiso del micrófono como <strong>permanente</strong> (ver las preguntas frecuentes).</p>
+<hr />
+<h2>8. Solución de problemas</h2>
+<ul>
+<li><strong>No oye mi voz:</strong> comprueba el permiso del micrófono y que la página usa HTTPS; ajusta la <strong>sensibilidad</strong> (×1 a ×8) en el iPhone.</li>
+<li><strong>La conversión tarda muchísimo:</strong> sin GPU es lo normal; usa el PC ayudante o desactiva el procesado.</li>
+<li><strong>No se reproduce un vídeo:</strong> los AVI y similares se convierten a MP4; puede tardar.</li>
+<li><strong>La letra va desfasada:</strong> usa la <strong>calibración</strong> del retardo y el afinado con la voz real.</li>
+<li>Más en las <a href="docs/preguntas-frecuentes.md">preguntas frecuentes</a>.</li>
+</ul>
+
+        <footer>
+            Manual de UltraStar Miki - © 2027
+        </footer>
+    </div>
+
+</body>
+</html>

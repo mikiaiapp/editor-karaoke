@@ -95,6 +95,9 @@ flowchart LR
 
 ## 📖 Documentación
 
+- 🛠️ [Funcionamiento completo (referencia)](docs/FUNCIONAMIENTO.md) · [Guía de desarrollo](docs/DESARROLLO.md) · [Manual de usuario](Manual_Usuario_UltraStar_Miki.md) ([imprimible](Manual_Usuario.html))
+- 🗂️ [Estructura](STRUCTURE.md) · [Historial de cambios](CHANGELOG.md) · [AGENTS.md](AGENTS.md) (para asistentes de IA)
+
 | Guía | Para qué |
 |---|---|
 | 🛠️ [Instalación paso a paso](docs/instalacion.md) | Poner en marcha el servidor (Synology, Docker en PC, Raspberry…) y el acceso seguro (HTTPS) para el micrófono. |
