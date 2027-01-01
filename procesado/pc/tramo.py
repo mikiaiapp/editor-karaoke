@@ -144,12 +144,12 @@ def main():
             progreso(100, "hecho", "sin letra en ese tramo")
             return 0
         progreso(95, "tono", "sacando el tono de cada sílaba")
-        acierto, coincide, informe_letra = None, [], {}
+        acierto, coincide, informe_letra, cantantes_letra, voces = None, [], {}, [], []
         if a.letra:
             # letra buena pegada: los tiempos salen de lo que se oye y el texto es el escrito (las palabras no oídas se reparten en el hueco)
             texto_letra = a.letra.read_text(encoding="utf-8-sig", errors="replace")
             informe_letra = LETRA.limpiar(texto_letra, a.con_coros)[1]
-            lineas_letra, _ = LETRA.lineas_de(texto_letra, a.con_coros)
+            lineas_letra, cantantes_letra = LETRA.lineas_de(texto_letra, a.con_coros)
             if not lineas_letra:
                 raise SystemExit("La letra pegada está vacía.")
 
@@ -165,6 +165,7 @@ def main():
                     t = fin
                 return cortes
             frases, acierto = LETRA.alinear(lineas_letra, palabras, con_voz)
+            voces = [f["who"] for f in frases]                 # voz de cada frase según la letra ([Nombre] o encabezados con cantantes)
             # por frase: qué parte de sus palabras se oyó de verdad cerca del instante asignado (las demás se repartieron en el hueco)
             for f in frases:
                 ok = sum(1 for s0, _e, w in f["words"] if any(E.normal(h[2]) == E.normal(w) and abs(h[0] - s0) < 0.8 for h in palabras))
@@ -185,7 +186,13 @@ def main():
     if coincide:
         for (idx, _ns), l in zip(sorted(lineas.items()), res):
             l["coincide"] = coincide[idx] if idx < len(coincide) else None
-    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma, "acierto": None if acierto is None else round(acierto), "informe_letra": informe_letra}, ensure_ascii=False), encoding="utf-8")
+    duo = len(cantantes_letra) == 2 and any(v for v in voces)
+    if duo:                                                   # dúo: cada frase con su voz (sin dato, la de la frase anterior)
+        anterior = 1
+        for (idx, _ns), l in zip(sorted(lineas.items()), res):
+            v = voces[idx] if idx < len(voces) and voces[idx] in (1, 2, 3) else anterior
+            l["voz"] = anterior = v
+    a.salida.write_text(json.dumps({"lineas": res, "palabras": len(palabras), "ini": a.ini, "fin": a.fin, "idioma": idioma, "acierto": None if acierto is None else round(acierto), "informe_letra": informe_letra, "cantantes": cantantes_letra if duo else None}, ensure_ascii=False), encoding="utf-8")
     progreso(100, "hecho", "hecho: %d frases" % len(res) + ("" if acierto is None else " (%d %% de la letra coincide con lo que se oye)" % acierto))
     return 0
 

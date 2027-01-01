@@ -286,12 +286,13 @@ def _alinear_letra_en_servidor(d, res):
                 oidas.append((a, b, palabra.strip(), False))
                 tonos.append((a, statistics.median(ts)))
                 palabra, a, ts = "", None, []
-    lineas, _ = L.lineas_de(d["letra"], bool(d.get("coros")))
+    lineas, cantantes = L.lineas_de(d["letra"], bool(d.get("coros")))
     if not lineas:
         raise RuntimeError("La letra pegada está vacía.")
     frases, acierto = L.alinear(lineas, oidas)
     beat = 15000.0 / bpm
-    salida = []
+    salida, anterior = [], 1
+    duo = len(cantantes) == 2 and any(f["who"] for f in frases)
     for f in frases:
         notas, bien = [], 0
         for s0, s1, w in f["words"]:
@@ -307,8 +308,11 @@ def _alinear_letra_en_servidor(d, res):
                 notas.append({"t": ":", "ini": max(0, ini), "dur": dur, "tono": tono, "txt": parte + (" " if k == len(partes) - 1 else "")})
                 x = y
         if notas:
-            salida.append({"voz": 1, "notas": notas, "corte": None, "coincide": round(100 * bien / max(1, len(f["words"])))})
-    return {"lineas": salida, "palabras": len(oidas), "ini": res.get("ini", 0), "fin": res.get("fin", 0), "idioma": res.get("idioma"), "acierto": round(acierto),
+            voz = 1
+            if duo:
+                voz = anterior = f["who"] if f["who"] in (1, 2, 3) else anterior
+            salida.append({"voz": voz, "notas": notas, "corte": None, "coincide": round(100 * bien / max(1, len(f["words"])))})
+    return {"lineas": salida, "palabras": len(oidas), "ini": res.get("ini", 0), "fin": res.get("fin", 0), "idioma": res.get("idioma"), "acierto": round(acierto), "cantantes": cantantes if duo else None,
             "informe_letra": L.limpiar(d["letra"], bool(d.get("coros")))[1],
             "aviso": "El programa del PC es de una versión antigua (no conoce la letra pegada): la letra se ha alineado en el servidor sobre lo que el PC oyó, y el tono de las palabras no oídas es aproximado. Vuelve a ejecutar Instalar_automatico.bat en el PC para el alineado completo."}
 

@@ -33,4 +33,24 @@ t2 = [w[0] for f in frases2 for w in f["words"]]
 assert t2 == sorted(t2)
 inf = letra.analizar(TEXTO, "")
 assert inf["ok"] and inf["coros"] == 6 and len(inf["secciones"]) == 4, inf
+# dúo por encabezados: «[Verse: The Weeknd]» → voz 1; «[Chorus: The Weeknd & Madonna]» → ambos; «Madonna» sola → voz 2; un tercer cantante no cuenta
+DUO = """[Intro: Madonna & The Weeknd]
+uno
+[Verse 1: The Weeknd]
+dos
+tres
+[Verse 2: Madonna]
+cuatro
+[Chorus: The Weeknd & Madonna, The Weeknd]
+cinco
+seis
+[Post-Chorus: Playboi Carti & The Weeknd]
+siete
+"""
+lin, cant = letra.lineas_de(DUO)
+assert cant == ["The Weeknd", "Madonna"] or [c.lower() for c in cant] == ["the weeknd", "madonna"], cant
+assert [q for q, _ in lin] == [3, 1, 1, 2, 3, 1, 1], [q for q, _ in lin]
+assert letra.lineas_de("[Ana] hola\n[Luis] adios")[1] == ["Ana", "Luis"]       # las marcas [Nombre] de cada línea siguen funcionando
+assert letra.lineas_de("hola\nadios")[1] == []
+assert any("Dúo detectado" in a for a in letra.analizar(DUO)["avisos"])
 print("test_letra: todo correcto")

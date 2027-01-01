@@ -64,6 +64,8 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     w.eval("Karaoke.previa.detener()"); ok("escucha previa: detener no falla", true);
     const K = w.eval("Karaoke"); ok("avatar por defecto estable", K.avatarDe("Ana") === K.avatarDe("Ana") && K.AVATARES.includes(K.avatarDe("Ana")));
     ok("avatar y color por defecto = los de Android (Ana: hashCode 65972 → 🦄 y Rosa)", K.avatarDe("Ana") === "🦄" && K.colorJugador("Ana") === "#FF80AB" && K.PALETA.length === 7 && K.AVATARES.length === 16);
+    w.eval("S.tramo = {nombre: S.nombre, resultado: {ini: 0, fin: 1000, cantantes: ['The Weeknd', 'Madonna'], lineas: [{voz: 1, corte: null, notas: [{t: ':', ini: 0, dur: 4, tono: 5, txt: 'hola '}]}, {voz: 2, corte: null, notas: [{t: ':', ini: 50, dur: 4, tono: 5, txt: 'adios '}]}, {voz: 3, corte: null, notas: [{t: ':', ini: 90, dur: 4, tono: 5, txt: 'todos '}]}]}}"); d.getElementById("t-aplicar").click();
+    ok("aplicar una letra de dúo pone los cantantes y reparte voces 1/2/ambos", JSON.stringify(w.eval("S.modelo.lineas.map(l => l.voz)")) === "[1,2,3]");
     ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
     ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
   } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }

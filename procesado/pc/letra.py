@@ -27,7 +27,7 @@ def _arreglar_palabras(linea):
     return re.sub(r"\S+", una, linea).replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
 
 
-def limpiar(texto, conservar_coros=False):
+def limpiar(texto, conservar_coros=False, cabeceras=False):
     """(texto limpio, informe): quita encabezados de sección («[Estribillo]», «Verso 2:», «(Intro)»), expande las repeticiones («(x2)», «bis»),
     quita los coros entre paréntesis («(Uh-huh)») salvo que se pida conservarlos, arregla letras cirílicas coladas y junta espacios.
     El informe dice qué se ha tocado para poder enseñárselo al usuario."""
@@ -39,6 +39,8 @@ def limpiar(texto, conservar_coros=False):
         m = RE_REPITE.search(linea)
         if RE_SECCION.match(linea[:m.start()] if m else linea):
             secciones.append(linea[:40])
+            if cabeceras:                      # se deja una marca para saber qué cantantes dice el encabezado de cada parte
+                salida.append("\x01" + linea)
             continue
         if not conservar_coros:
             sin = RE_COROS.sub("", linea).strip()
@@ -60,10 +62,58 @@ def limpiar(texto, conservar_coros=False):
     return "\n".join(salida), {"secciones": secciones, "repeticiones": repeticiones, "coros": coros}
 
 
+def _grupos_de(cabecera):
+    """Grupos de nombres de un encabezado: «[Chorus: The Weeknd & Madonna, The Weeknd]» → [["the weeknd", "madonna"], ["the weeknd"]]. Las comas
+    separan partes consecutivas de la sección; «&», «y», «and» o «+», cantantes que cantan a la vez."""
+    t = re.sub(r"^[\[(\s]+|[\])\s:]+$", "", cabecera)
+    if ":" not in t:
+        return []
+    nombres = t.split(":", 1)[1]
+    nombres = re.sub(r"\s*(?:x\s*\d+|\d+\s*x)\s*$", "", nombres, flags=re.I)
+    return [[n.strip().lower() for n in re.split(r"\s*(?:&|\+|\band\b|\by\b|\bwith\b)\s*", g) if n.strip()] for g in nombres.split(",") if g.strip()]
+
+
+def _voces_por_encabezados(bloques):
+    """De los encabezados con nombres saca los dos cantantes principales (los que más salen) y, para cada línea, su voz: 1 o 2 si canta uno
+    solo, 3 si cantan los dos, None si el encabezado no lo dice. bloques: [(grupos, nº de líneas)]. Devuelve (voz por línea, nombres)."""
+    cuenta, primera = {}, {}
+    for grupos, _ in bloques:
+        for g in grupos:
+            for n in g:
+                cuenta[n] = cuenta.get(n, 0) + 1
+                primera.setdefault(n, len(primera))
+    principales = sorted(cuenta, key=lambda n: (-cuenta[n], primera[n]))[:2]          # voz 1 = el que más canta
+    if len(principales) < 2:
+        return None, []
+    voces = []
+    for grupos, n in bloques:
+        for k in range(n):
+            if not grupos:
+                voces.append(None)
+                continue
+            g = grupos[min(len(grupos) - 1, k * len(grupos) // max(1, n))]
+            dentro = [p for p in principales if p in g]
+            voces.append(3 if len(dentro) == 2 else (principales.index(dentro[0]) + 1 if dentro else None))
+    return voces, principales
+
+
 def lineas_de(texto, conservar_coros=False):
-    """([(quién, [palabras])], cantantes) de una letra: «quién» es 1 o 2 si la línea empieza por [Nombre] (cantante de un dúo), 3 = ambos, None si no hay marca."""
-    limpio, _ = limpiar(texto, conservar_coros)
-    res, singers, quien = [], [], None
+    """([(quién, [palabras])], cantantes) de una letra: «quién» es 1 o 2 si la línea empieza por [Nombre] (cantante de un dúo) o si el encabezado de
+    su parte nombra a un cantante («[Verse 1: The Weeknd]»), 3 = ambos, None si no hay marca. Las marcas [Nombre] de la propia línea mandan."""
+    limpio, _ = limpiar(texto, conservar_coros, cabeceras=True)
+    bloques, actual = [], None
+    for linea in limpio.split("\n"):
+        if linea.startswith("\x01"):
+            actual = [_grupos_de(linea[1:]), 0]
+            bloques.append(actual)
+        elif actual is not None:
+            actual[1] += 1
+        else:
+            actual = [[], 1]
+            bloques.append(actual)
+    por_linea, nombres_enc = _voces_por_encabezados([(g, n) for g, n in bloques])
+    limpio = "\n".join(l for l in limpio.split("\n") if not l.startswith("\x01"))
+    res, singers, quien, idx = [], [], None, 0
     for linea in limpio.split("\n"):
         m = re.match(r"\[([^\]]+)\]\s*:?", linea)
         if m:
@@ -77,7 +127,12 @@ def lineas_de(texto, conservar_coros=False):
                 quien = min(singers.index(etiqueta) + 1, 2)
         palabras = [w for w in linea.split() if normal(w)]
         if palabras:
+            if por_linea and idx < len(por_linea) and not m:
+                quien = por_linea[idx]
             res.append((quien, palabras))
+        idx += 1
+    if por_linea and not singers:
+        singers = [n.title() if n.islower() else n for n in nombres_enc]
     return res, singers[:2]
 
 

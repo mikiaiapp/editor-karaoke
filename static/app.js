@@ -745,7 +745,7 @@ async function analizarLetra() {
     const r = await api("/api/letra/analizar", {c: S.nombre, letra, coros: $("t-coros").checked});
     caja.hidden = false; caja.replaceChildren(
       el("div", {textContent: (r.ok ? "📝 " + r.lineas + " frases · " + r.palabras + " palabras" : "⚠️ Letra vacía") + (r.parecido != null ? " · coincide un " + r.parecido + " % con la letra actual" : "")}),
-      ...r.avisos.map((a) => el("div", {className: "av", textContent: "⚠️ " + a})));
+      ...r.avisos.map((a) => el("div", {className: "av", textContent: (a.startsWith("🎤") ? "" : "⚠️ ") + a})));
     if (r.ok && !r.avisos.length) caja.append(el("div", {textContent: "✅ Todo en orden: lista para alinear."}));
   } catch (e) { caja.hidden = false; caja.textContent = "⚠️ " + e.message; }
 }
@@ -808,11 +808,13 @@ $("t-aplicar").onclick = () => {
   const cuenta = {};
   quita.forEach((l) => { cuenta[l.voz] = (cuenta[l.voz] || 0) + 1; });
   const voz = +(Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0] || 1);
-  S.modelo.lineas = S.modelo.lineas.filter((l) => !quita.includes(l)).concat(r.lineas.map((l) => { delete l.coincide; return Object.assign(l, {voz: S.modelo.cantantes ? voz : 1}); }));
+  const duoLetra = Array.isArray(r.cantantes) && r.cantantes.length === 2;           // la letra traía los cantantes (encabezados o [Nombre]): cada frase con su voz
+  if (duoLetra && !S.modelo.cantantes) { S.modelo.cantantes = r.cantantes.slice(); $("esduo").checked = true; $("cant1").value = r.cantantes[0]; $("cant2").value = r.cantantes[1]; ajustarDuo(); }
+  S.modelo.lineas = S.modelo.lineas.filter((l) => !quita.includes(l)).concat(r.lineas.map((l) => { delete l.coincide; return Object.assign(l, {voz: duoLetra && [1, 2, 3].includes(l.voz) ? l.voz : (S.modelo.cantantes ? voz : 1)}); }));
   S.modelo.lineas.sort((a, b) => t0(a) - t0(b));
   pintarLineas();
   $("t-resultado").hidden = true; S.tramo.resultado = null;
-  $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + ". Revisa el texto y guarda (Ctrl+Z deshace).";
+  $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + ". Revisa el texto y guarda (Ctrl+Z deshace).";
 };
 
 
