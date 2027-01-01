@@ -39,6 +39,7 @@ function vista(nombre) {
   $("desc-ico").textContent = ET[0]; $("desc-txt").textContent = ET[1]; $("desc-menu").classList.toggle("activa", !!sec);
   document.querySelectorAll("#desc-panel button").forEach((b) => b.classList.toggle("activo", b.dataset.ir === sec));
   document.querySelectorAll("#barra-sup nav button").forEach((b) => b.classList.toggle("activa", b.dataset.vista === activa));
+  if (window.Karaoke) Karaoke.previa.detener();
   if (!(["canciones", "fiesta", "puntos"].includes(nombre) && S.modo === "karaoke") && window.Karaoke) Karaoke.liberarMicro();      // fuera del karaoke no hace falta el micro
   if (nombre !== "editor") $("video").pause();
   if (nombre === "descargas") pintarTrabajos();
@@ -133,6 +134,13 @@ function tarjeta(titulo, sub, cover, nombreCover, onclick, extra, menu) {
   t.onkeydown = (e) => { if (e.key === "Enter") onclick(); };
   return t;
 }
+// Escucha previa del estribillo al detenerse el ratón sobre una canción (solo en modo karaoke, con ratón)
+function conPrevia(t, nombre) {
+  if (S.modo !== "karaoke" || !matchMedia("(hover: hover)").matches) return;
+  t.addEventListener("mouseenter", () => { if (S.modo === "karaoke" && window.Karaoke && Karaoke.previa.activa()) Karaoke.previa.programar(nombre); });
+  t.addEventListener("mouseleave", () => Karaoke.previa.detener());
+  t.addEventListener("click", () => Karaoke.previa.detener());
+}
 function pintarLista() {
   const abc = $("abc");
   if (!abc.children.length) {
@@ -165,7 +173,8 @@ function pintarLista() {
       const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
       star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
       const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
-      g.append(tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]])));
+      const tj = tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]])));
+      conPrevia(tj, c.nombre); g.append(tj);
     }
     $("estado-lista").textContent = ls.length + " canciones";
   }
@@ -899,12 +908,14 @@ async function cargarPuntos() {
     const barra = el("i"); barra.style.width = Math.max(3, j.media / 100) + "%"; barra.style.background = color;
     const detalle = el("div", {className: "pt-detalle", hidden: true}, ...j.mejores.map((m) => el("div", {className: "pt-fila"}, el("span", {textContent: m.titulo}), el("b", {textContent: m.puntos}))));
     const tarjeta = el("div", {className: "pt-jug"},
-      el("div", {className: "pt-cab"}, el("div", {className: "pt-avatar", textContent: (j.nombre || "?").charAt(0).toUpperCase(), style: "background:" + color}),
+      el("div", {className: "pt-cab"}, el("div", {className: "pt-avatar", textContent: Karaoke.avatarDe(j.nombre || "?"), style: "background:" + color}),
         el("div", {className: "pt-nombre"}, el("b", {textContent: (i === 0 ? "🥇 " : i === 1 ? "🥈 " : i === 2 ? "🥉 " : "") + j.nombre}),
           el("small", {textContent: j.veces + (j.veces === 1 ? " canción cantada" : " canciones cantadas") + " · " + j.distintas + " distintas"})),
         el("div", {className: "pt-media"}, el("b", {textContent: j.media}), el("small", {textContent: "media"}))),
       el("div", {className: "pt-barra"}, barra),
-      el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}), detalle);
+      el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}),
+      el("div", {className: "pt-mejor", textContent: "🔥 Racha: " + (j.racha_actual ? j.racha_actual + " días seguidos ahora · " : "") + "mejor " + j.racha + (j.racha === 1 ? " día" : " días")}),
+      el("div", {className: "pt-logros"}, ...j.logros.map((l) => el("span", {textContent: l}))), detalle);
     tarjeta.onclick = () => { detalle.hidden = !detalle.hidden; };
     cont.append(tarjeta);
   });

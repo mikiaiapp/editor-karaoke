@@ -12,8 +12,61 @@ const Karaoke = (function () {
   const BLOQUE = 1024;
   const CODIGO = `class Captura extends AudioWorkletProcessor{constructor(){super();this.n=0;this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});}
 process(i){const x=i[0];if(!x||!x.length)return true;const c0=x[0],c1=x[1]||x[0];for(let k=0;k<c0.length;k++){this.a[this.n]=c0[k];this.b[this.n]=c1[k];this.n++;
-if(this.n===${BLOQUE}){this.port.postMessage({a:this.a,b:this.b,dos:x.length>1});this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});this.n=0;}}return true;}}
+if(this.n===${BLOQUE}){this.port.postMessage({a:this.a,b:this.b,dos:x.length>1,t:currentTime});this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});this.n=0;}}return true;}}
 registerProcessor('captura',Captura);`;
+
+  // ---------- Avatar (los mismos de la app de Android; mientras no se elija, cada nombre tiene siempre el suyo) ----------
+  const AVATARES = ["🦁", "🐼", "🦊", "🐸", "🦄", "🐙", "🐯", "🐨", "🦉", "🐝", "🎸", "👑", "🚀", "🌟", "😎", "🤠"];
+  function hashJava(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; }
+  const avatarPorDefecto = (nombre) => AVATARES[((hashJava(nombre) % AVATARES.length) + AVATARES.length) % AVATARES.length];
+  const avatarDe = (nombre) => { const a = leer("ek_kar_av_" + nombre, ""); return AVATARES.includes(a) ? a : avatarPorDefecto(nombre || ""); };
+
+  // ---------- Calibración del retardo: 6 pitidos por los altavoces y cuánto tardan en llegar por el micro (igual que la app de Android) ----------
+  const PITIDOS = [1000, 2000, 3000, 4000, 5000, 6000];
+  function estimarLatencia(oidos, pitidos) {
+    const retardos = pitidos.map((p) => { const o = oidos.find((x) => x >= p && x < p + 800); return o === undefined ? null : o - p; }).filter((x) => x !== null).sort((a, b) => a - b);
+    if (retardos.length < 3) return null;
+    const mediana = retardos[retardos.length >> 1];
+    return retardos.filter((r) => Math.abs(r - mediana) <= 60).length >= 3 ? Math.round(mediana) : null;
+  }
+
+  // ---------- Escucha previa: dónde empieza el estribillo (lo que diga el fichero o la primera frase que más adelante se repite) ----------
+  function inicioEstribillo(modelo) {
+    const cab = (k) => { const c = (modelo.cabeceras.find(([x]) => x === k) || [])[1]; const n = parseFloat(String(c || "").replace(",", ".")); return isFinite(n) ? n : null; };
+    const bpm = parseFloat(String(modelo.bpm).replace(",", ".")) || 300, gap = modelo.gap || 0, aMs = (b) => gap + b * 15000 / bpm;
+    if (cab("PREVIEWSTART") !== null) return cab("PREVIEWSTART") * 1000;
+    if (cab("MEDLEYSTARTBEAT") !== null) return aMs(cab("MEDLEYSTARTBEAT"));
+    const ls = modelo.lineas.filter((l) => l.notas.length && (l.voz === 1 || l.voz === undefined || l.voz === 0));
+    if (!ls.length) return 0;
+    const pal = ls.map((l) => l.notas.map((n) => n.txt).join("").toLowerCase().replace(/[^\p{L}]/gu, ""));
+    let i = -1;
+    for (let k = 0; k < ls.length - 1 && i < 0; k++) {
+      if (pal[k].length > 5) for (let m = k + 2; m < ls.length - 1; m++) if (pal[m] === pal[k] && pal[m + 1] === pal[k + 1]) { i = k; break; }
+    }
+    return aMs(ls[i >= 0 ? i : Math.floor(ls.length / 3)].notas[0].ini);
+  }
+  const Previa = {
+    audio: null, temporizador: null, parar: null, actual: "", id: 0,
+    activa: () => leer("ek_kar_prev", "1") === "1",
+    detener() { clearTimeout(this.temporizador); clearTimeout(this.parar); this.id++; this.actual = ""; if (this.audio) { try { this.audio.pause(); } catch (e) { /* */ } this.audio = null; } },
+    // Solo si la selección se queda quieta un momento
+    programar(nombre, demora) { if (this.actual === nombre) return; this.detener(); this.actual = nombre; const id = this.id; this.temporizador = setTimeout(() => this.cargar(nombre, id), demora === undefined ? 450 : demora); },
+    async cargar(nombre, id) {
+      try {
+        const d = await api("/api/cancion?c=" + encodeURIComponent(nombre));
+        const fichero = d.medios.mp3 || d.medios.instrumental;
+        if (id !== this.id || !fichero) return;
+        const cab = (k) => (d.modelo.cabeceras.find(([x]) => x === k) || [])[1];
+        const a = new Audio(urlMedio(nombre, fichero)); a.volume = 0.7; a.preload = "auto";
+        const inicio = Math.max(0, inicioEstribillo(d.modelo) - 5000) / 1000;      // unos segundos antes, para oír cómo se entra
+        a.addEventListener("loadedmetadata", () => { a.currentTime = Math.min(inicio, Math.max(0, (a.duration || inicio) - 5)); }, {once: true});
+        fetch(urlMedio(nombre, (cab("MP3") || fichero) + ".gain")).then((r) => r.ok ? r.text() : "0").then((t) => { const db = parseFloat(t); if (isFinite(db) && id === this.id) a.volume = 0.7 * Math.min(1, Math.pow(10, db / 20)); }).catch(() => {});
+        if (id !== this.id) return;
+        this.audio = a; await a.play();
+        this.parar = setTimeout(() => { if (id === this.id) this.detener(); }, 20000);
+      } catch (e) { if (id === this.id) this.detener(); }
+    },
+  };
 
   // ---------- Tono: algoritmo YIN (el mismo de la app de Android). Devuelve semitonos respecto a do4, o null si hay silencio o ruido ----------
   function yin(m, fs, minVol) {
@@ -139,6 +192,7 @@ registerProcessor('captura',Captura);`;
   function alBloque(m) {
     K.hist.a.copyWithin(0, BLOQUE); K.hist.a.set(m.a, BLOQUE);
     K.hist.b.copyWithin(0, BLOQUE); K.hist.b.set(m.b, BLOQUE);
+    if (K.calib) calibrarBloque(m);
     if (!K.jugando) {                                          // en la preparación solo se muestra el nivel
       $("kp-vu1").style.width = Math.min(100, rms(m.a) * 400) + "%"; $("kp-vu2").style.width = Math.min(100, rms(m.dos ? m.b : m.a) * 400) + "%";
       return;
@@ -153,6 +207,36 @@ registerProcessor('captura',Captura);`;
       j.punt.alimentar(pulso, tono);
     });
   }
+
+  function calibrarBloque(m) {
+    const c = K.calib, fin = (m.t + 128 / K.fs - c.t0) * 1000;         // instante (ms desde el primer pitido programado) del final del bloque
+    for (let i = 0; i < BLOQUE; i++) {
+      const nivel = Math.max(Math.abs(m.a[i]), Math.abs(m.b[i])), ms = fin - (BLOQUE - i) * 1000 / K.fs;
+      if (ms < 800) c.ruido = Math.max(c.ruido, nivel);                       // el primer tramo, sin pitidos, mide el ruido de la sala
+      else if (ms > c.callado && nivel > Math.max(0.05, c.ruido * 2)) { c.oidos.push(ms); c.callado = ms + 500; }
+    }
+  }
+  async function calibrar() {
+    const msg = $("kp-cal-msg");
+    if (!K.flujo) { if (!(await activarMicro())) return; }
+    if (K.calib) return;
+    msg.textContent = "🔔 Sube el volumen y acerca el micrófono al altavoz: sonarán 6 pitidos…"; $("kp-calibrar").disabled = true; Previa.detener();
+    if (K.ctx.state === "suspended") await K.ctx.resume();
+    const t0 = K.ctx.currentTime + 0.3;
+    K.calib = {t0, ruido: 0, callado: 0, oidos: []};
+    PITIDOS.forEach((p) => {
+      const o = K.ctx.createOscillator(), g = K.ctx.createGain(); o.frequency.value = 1000; g.gain.value = 0.7;
+      o.connect(g); g.connect(K.ctx.destination); o.start(t0 + p / 1000); o.stop(t0 + p / 1000 + 0.1);
+    });
+    setTimeout(() => {
+      const oidos = K.calib.oidos; K.calib = null; $("kp-calibrar").disabled = false;
+      const lat = estimarLatencia(oidos, PITIDOS);
+      if (lat === null) { msg.textContent = "⚠️ No he oído bien los pitidos: sube el volumen, acerca el micrófono al altavoz (o a los auriculares) y repite."; return; }
+      const v = Math.max(0, Math.min(600, lat)); $("kp-latencia").value = v; guardar("ek_kar_lat", String(v));
+      msg.textContent = "✅ Retardo medido y guardado: " + lat + " ms" + (lat > 600 ? " (se ha limitado a 600)" : "");
+    }, 7600);
+  }
+  $("kp-calibrar").onclick = calibrar;
 
   // Pulso donde cortar la versión corta: la pausa más larga entre frases a los 75-120 s de empezar a cantar (null si la canción ya es corta)
   function corteCorto(modelo) {
@@ -276,6 +360,7 @@ registerProcessor('captura',Captura);`;
   function actualizarCantar() {
     ponerPartes();
     $("kp-col1").value = colorDe($("kp-u1").value, 0); $("kp-col2").value = colorDe($("kp-u2").value, 1);
+    $("kp-av1").value = avatarDe($("kp-u1").value); $("kp-av2").value = avatarDe($("kp-u2").value);
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
     if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso." + (/iPhone|iPad/.test(navigator.userAgent) ? " Para que no lo pregunte cada vez: toca «aA» en la barra de Safari → Configuración del sitio web → Micrófono → Permitir (si usas el icono de la pantalla de inicio, iOS lo pregunta siempre)." : " (solo la primera vez)"); return; }
     const falta2 = dosMicros() && K.canales < 2;
@@ -287,7 +372,13 @@ registerProcessor('captura',Captura);`;
   document.querySelectorAll("#kp-version button").forEach((b) => { b.onclick = () => { if (!b.disabled) activar("#kp-version", b.dataset.v); }; });
   document.querySelectorAll("#kp-largo button").forEach((b) => { b.onclick = () => activar("#kp-largo", b.dataset.v); });
   $("kp-sens").onchange = () => { guardar("ek_kar_sens", $("kp-sens").value); if (K.ganancia) K.ganancia.gain.value = +$("kp-sens").value; };
-  $("kp-cerrar").onclick = () => { $("kar-prep").hidden = true; liberarMicro(); if (K.fiesta) K.fiesta.alSalir(); };
+  $("kp-cerrar").onclick = () => { Previa.detener(); $("kar-prep").hidden = true; liberarMicro(); if (K.fiesta) K.fiesta.alSalir(); };
+  [1, 2].forEach((i) => {
+    const sel = $("kp-av" + i); sel.replaceChildren(...AVATARES.map((a) => el("option", {value: a, textContent: a})));
+    sel.onchange = () => guardar("ek_kar_av_" + $("kp-u" + i).value, sel.value);
+  });
+  $("kp-prev").checked = Previa.activa(); $("kp-prev").onchange = () => { guardar("ek_kar_prev", $("kp-prev").checked ? "1" : "0"); if (!$("kp-prev").checked) Previa.detener(); };
+  $("kp-oir").onclick = () => { if (Previa.actual === K.nombre) Previa.detener(); else Previa.programar(K.nombre, 0); };
   [1, 2].forEach((i) => { $("kp-col" + i).oninput = () => guardar("ek_kar_col_" + $("kp-u" + i).value, $("kp-col" + i).value); });
   $("kp-alterna").onchange = () => { K.alterna = $("kp-alterna").value === "1"; $("kp-micro2").hidden = !K.alterna; actualizarCantar(); };
   async function activarMicro() {
@@ -307,6 +398,7 @@ registerProcessor('captura',Captura);`;
 
   // ---------- Juego ----------
   function empezar() {
+    Previa.detener();
     const version = valorActivo("#kp-version"), duo = K.duo;
     const u1 = $("kp-u1").value, u2 = $("kp-u2").value, n = (duo || K.alterna) && u2 !== NADIE && u2 !== NUEVO ? 2 : 1;
     guardar("ek_kar_u1", u1); guardar("ek_kar_u2", u2); guardar("ek_kar_lat", $("kp-latencia").value); guardar("ek_kar_sens", $("kp-sens").value); guardar("ek_kar_dif", $("kp-dificultad").value);
@@ -320,7 +412,7 @@ registerProcessor('captura',Captura);`;
       const base = lineasDe(K.modelo, voz);
       const lineas = (!duo && n === 2 ? base.filter((_, ix) => Math.floor(ix / 2) % 2 === i) : base).filter((l) => !K.corta || l.notas[0].inicio < K.corte);     // sin dúo: las frases se alternan de dos en dos
       const notas = lineas.flatMap((l) => l.notas);
-      K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: colorDe(i === 0 ? u1 : u2, i), lineas,
+      K.jug.push({nombre: (i === 0 ? u1 : u2) || "Jugador " + (i + 1), canal: i, voz, color: colorDe(i === 0 ? u1 : u2, i), avatar: avatarDe((i === 0 ? u1 : u2) || "Jugador " + (i + 1)), lineas,
         punt: new Puntuador(lineas, K.tolerancia), tono: null, tonoMs: 0, sonando: false, puntos: 0, sigLinea: 0, media: 0, cuenta: 0, onda: null, razon: 0, msgDesde: 0, racha: 0, mejorRacha: 0, msg: null, msgHasta: 0,
         lo: Math.min(...notas.map((x) => x.tono)) - 1, hi: Math.max(...notas.map((x) => x.tono)) + 1});
     }
@@ -537,7 +629,7 @@ registerProcessor('captura',Captura);`;
     if (espera > 3) { g.font = "800 " + (area * 0.10) + "px system-ui,sans-serif"; texto(g, String(Math.round(espera)), W / 2, top + area * 0.2, j.color); }
     // nombre, puntos y medidor de frases
     g.textAlign = "right"; g.font = "800 " + (area * 0.08) + "px system-ui,sans-serif";
-    texto(g, j.nombre + "  " + j.puntos, W - izq, top + area * 0.14, j.color);
+    texto(g, j.avatar + " " + j.nombre + "  " + j.puntos, W - izq, top + area * 0.14, j.color);
     const w = W * 0.18, y = top + area * 0.17;
     g.fillStyle = "rgba(0,0,0,.4)"; redondo(g, W - izq - w, y, w, area * 0.025, 6); g.fill();
     if (j.media > 0) { g.fillStyle = colorNota(j.media); redondo(g, W - izq - w, y, Math.max(8, w * j.media), area * 0.025, 6); g.fill(); }
@@ -561,7 +653,7 @@ registerProcessor('captura',Captura);`;
     else o.forEach((v, k) => { const px = x0 + w * k / (o.length - 1), py = med - Math.max(-1, Math.min(1, v * 4)) * alto * 0.45; if (k) g.lineTo(px, py); else g.moveTo(px, py); });
     g.stroke();
     g.textAlign = "center"; g.textBaseline = "alphabetic";
-    ["Micro " + "AB"[i], j.nombre].forEach((s, k) => {
+    ["Micro " + "AB"[i], j.avatar + " " + j.nombre].forEach((s, k) => {
       let tam = alto * 0.28; g.font = "700 " + tam + "px system-ui,sans-serif";
       const a = g.measureText(s).width; if (a > w) { tam *= w / a; g.font = "700 " + tam + "px system-ui,sans-serif"; }
       texto(g, s, x0 + w / 2, y0 + alto * (1.35 + k * 0.32), j.color);
@@ -654,12 +746,14 @@ registerProcessor('captura',Captura);`;
     $("kj-edit-caja").hidden = true; $("kj-edit-msg").textContent = ""; $("kj-editar").disabled = false;
     try { K.audio.pause(); K.video.pause(); } catch (e) { /* */ }
     const res = K.jug.map((j) => Object.assign({nombre: j.nombre}, j.punt.desglose()));
+    const perfiles = (lista) => api("/api/karaoke/logros?" + lista.map((n) => "j=" + encodeURIComponent(n)).join("&")).catch(() => ({}));
+    const perfilAntes = await perfiles(res.map((r) => r.nombre));
     const ganador = res.length > 1 && res[0].total !== res[1].total ? (res[0].total > res[1].total ? 0 : 1) : -1;
     const cont = $("kj-final-puntos"); cont.replaceChildren();
     res.forEach((r, i) => cont.append(el("div", {className: "kj-jug" + (ganador === i ? " ganador" : "")},
-      el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + r.nombre}), el("div", {className: "pts", textContent: r.total}),
+      el("div", {className: "nom", textContent: (ganador === i ? "👑 " : "") + K.jug[i].avatar + " " + r.nombre}), el("div", {className: "pts", textContent: r.total}),
       el("div", {className: "desg", textContent: "Notas " + r.notas + " · Doradas " + r.doradas + " · Frases " + r.frases + " · Precisión " + r.precision + " %" + (K.jug[i].mejorRacha >= 2 ? " · 🔥 Mejor racha " + K.jug[i].mejorRacha : "")}),
-      el("div", {className: "vale", textContent: veredicto(r.total)}))));
+      el("div", {className: "vale", textContent: veredicto(r.total)}), el("div", {className: "logros", id: "kj-logros-" + i}))));
     $("kj-final-tit").textContent = res.length > 1 && ganador >= 0 ? "🏆 ¡Gana " + res[ganador].nombre + "!" : "🏆 ¡Canción terminada!";
     $("kj-final-record").textContent = ""; $("kj-final").hidden = false;
     confeti(Math.max(...res.map((r) => r.total)));
@@ -669,6 +763,13 @@ registerProcessor('captura',Captura);`;
       const mejorAntes = antes.mejores.length ? antes.mejores[0].puntos : 0;
       await api("/api/karaoke/resultado", {c: K.nombre, titulo: cabecera("TITLE"), artista: cabecera("ARTIST"), dificultad: ["difícil", "normal", "fácil"][K.tolerancia], voces: K.version + (K.corta ? "+corta" : ""),
         corta: K.corta, jugadores: res.map((r) => ({nombre: r.nombre, puntos: r.total, notas: r.notas, doradas: r.doradas, frases: r.frases, precision: r.precision}))});
+      const despues = await perfiles(res.map((r) => r.nombre));
+      res.forEach((r, i) => {
+        const a = perfilAntes[r.nombre] || {logros: [], racha_actual: 0}, d = despues[r.nombre]; if (!d) return;
+        const nuevos = d.logros.filter((x) => !a.logros.includes(x)).slice(0, 3), caja = $("kj-logros-" + i); if (!caja) return;
+        nuevos.forEach((x) => caja.append(el("div", {className: "logro", textContent: "🏅 Logro: " + x})));
+        if (d.racha_actual >= 2) caja.append(el("div", {className: "racha-dias", textContent: "🔥 " + d.racha_actual + " días seguidos cantando"}));
+      });
       const mejor = Math.max(...res.map((r) => r.total));
       $("kj-final-record").textContent = mejor > mejorAntes ? (mejorAntes ? "🎉 ¡Nuevo récord de esta canción! (antes: " + mejorAntes + ")" : "🎉 ¡Primer récord de esta canción!") : "Récord de la canción: " + mejorAntes;
     } catch (e) { /* sin sesión: no se guarda */ }
@@ -698,5 +799,5 @@ registerProcessor('captura',Captura);`;
   $("kj-otra").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.siguiente(); else vista("canciones"); };
   $("kj-fin-salir").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.alSalir(); else vista("inicio"); };
 
-  return {preparar, liberarMicro, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
+  return {preparar, liberarMicro, previa: Previa, avatarDe, AVATARES, estimarLatencia, inicioEstribillo, avatarPorDefecto, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
 })();

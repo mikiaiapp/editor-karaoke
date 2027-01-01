@@ -56,7 +56,10 @@ flowchart LR
 ## ✨ Lo mejor
 
 - 🎶 **Letra sílaba a sílaba**, notas doradas con destellos, onda de cada micro, comentarios por frase y rachas 🔥.
-- 👥 **Dúos con dos micrófonos**, cada jugador con su nombre y su color.
+- 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.
+- 🏅 **Logros y rachas por día** (debut, 10 y 50 canciones, más de 5000 y 8000 puntos, superación, 3 y 7 días seguidos): se anuncian al terminar la canción y se ven en el panel de puntos.
+- ⏱️ **Calibración automática del retardo**: sonarán 6 pitidos por los altavoces y la app mide cuánto tardan en llegar por el micrófono (Opciones de la preparación).
+- 🎧 **Escucha previa del estribillo**: al detenerte con el ratón sobre una canción suena el estribillo (se desactiva en Opciones); en el móvil, botón «Oír el estribillo».
 - 🎉 **Modo fiesta**: apuntas a los que juegan y la app reparte turnos y canciones al azar.
 - 🏆 **Puntos y récords** por canción y por persona (hoy, semana, mes, siempre).
 - 📚 Biblioteca con **carátulas**, búsqueda, artistas, listas («más cantadas», «sin probar», décadas…) y novedades.

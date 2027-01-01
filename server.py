@@ -433,6 +433,40 @@ def puntuaciones_todas(uid):
     return filas
 
 
+def dias_seguidos(tiempos):
+    """(mejor racha, racha actual) de días naturales seguidos con alguna actuación; la actual sigue viva si se cantó hoy o ayer."""
+    off = time.localtime().tm_gmtoff
+    dias = sorted({int((t + off) // 86400) for t in tiempos})
+    mejor = corrida = 0
+    for i, d in enumerate(dias):
+        corrida = corrida + 1 if i and d == dias[i - 1] + 1 else 1
+        mejor = max(mejor, corrida)
+    hoy = int((time.time() + off) // 86400)
+    actual = corrida if dias and dias[-1] >= hoy - 1 else 0
+    return mejor, actual
+
+
+def logros_de(filas):
+    """Logros de un jugador (los mismos que la app de Android) con sus puntuaciones: fecha, puntos, cancion."""
+    canciones = {f["cancion"] for f in filas}
+    mejor = max((f["puntos"] for f in filas), default=0)
+    racha = dias_seguidos([f["fecha"] for f in filas])[0]
+    por = {}
+    for f in sorted(filas, key=lambda x: x["fecha"]):
+        por.setdefault(f["cancion"], []).append(f["puntos"])
+    supera = any(b > a for v in por.values() for a, b in zip(v, v[1:]))
+    cond = [("🎤 Debut", bool(filas)), ("🎵 10 canciones distintas", len(canciones) >= 10), ("💿 50 canciones distintas", len(canciones) >= 50),
+            ("⭐ Más de 5000 puntos", mejor >= 5000), ("🌟 Más de 8000 puntos", mejor >= 8000), ("📈 Superación", supera),
+            ("🔥 3 días seguidos", racha >= 3), ("🏆 7 días seguidos", racha >= 7)]
+    return [n for n, ok in cond if ok]
+
+
+def perfil_jugador(todas, nombre):
+    filas = [p for p in todas if p["jugador"] == nombre]
+    mejor, actual = dias_seguidos([p["fecha"] for p in filas])
+    return {"logros": logros_de(filas), "racha": mejor, "racha_actual": actual}
+
+
 # ---------- HTTP ----------
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -570,11 +604,15 @@ class Manejador(BaseHTTPRequestHandler):
             c = q.get("c", [""])[0]
             filas = sorted((p for p in puntuaciones_todas(uid) if p["cancion"] == c), key=lambda f: (-f["puntos"], -f["fecha"]))
             return self._json({"mejores": filas[:10], "veces": len(filas)})
+        if ruta == "/api/karaoke/logros":
+            todas = puntuaciones_todas(uid)
+            return self._json({n: perfil_jugador(todas, n) for n in q.get("j", [])[:2]})
         if ruta == "/api/karaoke/puntos":
             periodo = q.get("p", ["todo"])[0]
             ahora = time.time()
             desde = {"hoy": ahora - 86400, "semana": ahora - 7 * 86400, "mes": ahora - 30 * 86400, "anio": time.mktime((time.localtime().tm_year, 1, 1, 0, 0, 0, 0, 0, -1))}.get(periodo, 0)
-            filas = [p for p in puntuaciones_todas(uid) if p["fecha"] >= desde]
+            todas = puntuaciones_todas(uid)
+            filas = [p for p in todas if p["fecha"] >= desde]
             por = {}
             for p in filas:
                 j = por.setdefault(p["jugador"], {"nombre": p["jugador"], "veces": 0, "suma": 0, "mejor": None, "ultima": 0, "canciones": {}})
@@ -590,6 +628,7 @@ class Manejador(BaseHTTPRequestHandler):
                 j["distintas"] = len(j["canciones"])
                 j["mejores"] = sorted(({"cancion": k, **v} for k, v in j["canciones"].items()), key=lambda x: -x["puntos"])[:5]
                 del j["canciones"], j["suma"]
+                j.update(perfil_jugador(todas, j["nombre"]))
                 jugadores.append(j)
             jugadores.sort(key=lambda j: (-j["media"], -j["veces"]))
             top = sorted(filas, key=lambda p: -p["puntos"])[:10]

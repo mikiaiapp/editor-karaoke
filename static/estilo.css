@@ -540,3 +540,7 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 #nieve span{position:absolute;top:-30px;color:#fff;opacity:.7;animation:nieve linear infinite}
 @keyframes nieve{to{transform:translateY(105vh) rotate(360deg)}}
 #kar-juego{z-index:80}
+
+.kp-av{flex:none;width:58px;font-size:20px;padding:2px}
+#kj-final-puntos .logros{margin-top:4px}.logro,.racha-dias{font-size:.9em;margin-top:2px;color:#ffd600}.racha-dias{color:#ffab40}
+.pt-logros{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pt-logros span{background:rgba(255,255,255,.12);border-radius:12px;padding:3px 9px;font-size:.85em}
