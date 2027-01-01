@@ -16,6 +16,7 @@ w.fetch = async (url, op) => {
   const J = (d, ok = true) => ({ok, status: ok ? 200 : 500, json: async () => d, arrayBuffer: async () => new ArrayBuffer(8)});
   if (url.startsWith("/api/cancion?")) return J({modelo, medios: {mp3: "a.mp3", cover: "c.jpg"}});
   if (url === "/api/letra/analizar") return J({ok: true, lineas: 4, palabras: 12, parecido: 20, avisos: ["Se han quitado 1 encabezados de sección ([Coro])."], secciones: ["[Coro]"], repeticiones: 0});
+  if (url === "/api/letra/afinar") { const b = JSON.parse(op.body); return J({fiable: true, con_instrumental: true, voz: 0.7, frases: b.frases.map(([a, c]) => ({a: a + 0.5, b: c + 0.5, cambio: true}))}); }
   if (url === "/api/ortografia") return J({idioma: "es", dudosas: {amoor: ["amor"]}});
   if (url === "/api/repartir") { const b = JSON.parse(op.body); return J({notas: b.notas.map((n, i) => Object.assign({}, n, {txt: i ? "mío" : b.texto.split(" ")[0] + " "}))}); }
   if (url === "/api/revision") return J({total: 5, revisadas: 1, con_problemas: 1, pendientes: [{nombre: "x", titulo: "X", artista: "Y", cover: null, puntos: 40, motivos: ["un hueco largo sin letra"]}]});
@@ -66,6 +67,8 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     ok("avatar y color por defecto = los de Android (Ana: hashCode 65972 → 🦄 y Rosa)", K.avatarDe("Ana") === "🦄" && K.colorJugador("Ana") === "#FF80AB" && K.PALETA.length === 7 && K.AVATARES.length === 16);
     w.eval("S.tramo = {nombre: S.nombre, resultado: {ini: 0, fin: 1000, cantantes: ['The Weeknd', 'Madonna'], lineas: [{voz: 1, corte: null, notas: [{t: ':', ini: 0, dur: 4, tono: 5, txt: 'hola '}]}, {voz: 2, corte: null, notas: [{t: ':', ini: 50, dur: 4, tono: 5, txt: 'adios '}]}, {voz: 3, corte: null, notas: [{t: ':', ini: 90, dur: 4, tono: 5, txt: 'todos '}]}]}}"); d.getElementById("t-aplicar").click();
     ok("aplicar una letra de dúo pone los cantantes y reparte voces 1/2/ambos", JSON.stringify(w.eval("S.modelo.lineas.map(l => l.voz)")) === "[1,2,3]");
+    const antesIni = w.eval("S.modelo.lineas[0].notas[0].ini"); const rf = await w.eval("afinarLineas([0,1,2])"); await esperar(10);
+    ok("afinar mueve las frases al instante que dice el servidor (+0,5 s = 10 pulsos) y avisa", rf.cambiadas === 3 && w.eval("S.modelo.lineas[0].notas[0].ini") === antesIni + 10 && /ajustadas a la voz/.test(d.getElementById("af-estado").textContent));
     ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
     ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
   } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }

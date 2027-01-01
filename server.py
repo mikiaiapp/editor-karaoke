@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ import passkeys
 import trabajos
 import ultrastar as u
 import youtube
+from procesado import afinar as afinar_mod
 from procesado import letra as letra_mod
 
 DATOS = os.environ.get("DATA_DIR", "/data")
@@ -339,6 +341,36 @@ def cola_revision(uid):
             res.append({"nombre": c["nombre"], "titulo": c["titulo"], "artista": c["artista"], "cover": c.get("cover"), "puntos": puntos, "motivos": motivos})
     res.sort(key=lambda x: -x["puntos"])
     return {"total": total, "revisadas": len(hechas), "con_problemas": len(res), "pendientes": res[:60]}
+
+
+# ---------- Afinado de las entradas de las frases con la voz real ----------
+def afinar_cancion(uid, nombre, frases):
+    """frases: [[inicio, fin], …] en segundos. Devuelve para cada una su inicio y fin ajustados a la voz de la canción (canción − instrumental)."""
+    if not afinar_mod.disponible():
+        return {"fiable": False, "mensaje": "Este servidor no puede analizar el audio (falta audioop)."}
+    c, d = carpeta_segura(uid, nombre), cancion(uid, nombre)
+    if not c or not d or "mp3" not in d["medios"]:
+        return {"fiable": False, "mensaje": "La canción no tiene audio para analizar."}
+    lista = [(float(a), float(b)) for a, b in frases[:1500]]
+    if not lista:
+        return {"fiable": False, "mensaje": "No hay frases que afinar."}
+    orden = sorted(range(len(lista)), key=lambda i: lista[i][0])
+    mp3 = os.path.join(c, d["medios"]["mp3"])
+    instr = os.path.join(c, d["medios"]["instrumental"]) if d["medios"].get("instrumental") else None
+    try:
+        ini, db = afinar_mod.energia(herramientas.ffmpeg(), mp3, instr, lista[orden[0]][0] - 3, lista[orden[-1]][1] + 3)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"fiable": False, "mensaje": "No se ha podido leer el audio: %s" % e}
+    segmentos, fraccion = afinar_mod.tramos(ini, db)
+    if not instr and fraccion > 0.85:
+        return {"fiable": False, "con_instrumental": False, "voz": round(fraccion, 2),
+                "mensaje": "Sin versión instrumental no se distingue bien la voz de la música en esta canción: no se ha tocado nada."}
+    res = afinar_mod.afinar([lista[i] for i in orden], segmentos)
+    salida = [None] * len(lista)
+    for pos, i in enumerate(orden):
+        a, b, cambio = res[pos]
+        salida[i] = {"a": round(a, 3), "b": round(b, 3), "cambio": cambio}
+    return {"fiable": True, "con_instrumental": bool(instr), "voz": round(fraccion, 2), "frases": salida}
 
 
 # ---------- Carátula: buscar en Deezer o subir una imagen ----------
@@ -972,6 +1004,8 @@ class Manejador(BaseHTTPRequestHandler):
             dif = {"difícil": 2, "normal": 1, "fácil": 0}.get(str(d.get("dificultad", "")), 0)
             compartido = jsonl_anadir(uid, d["c"], carpeta_segura(uid, d["c"]), str(d.get("titulo", "")), str(d.get("artista", "")), d.get("jugadores", [])[:2], dif, bool(d.get("corta")))
             return self._json({"ok": True, "compartido": compartido})
+        if ruta == "/api/letra/afinar":
+            return self._json(afinar_cancion(uid, d.get("c", ""), d.get("frases") or []))
         if ruta == "/api/letra/analizar":
             txt = txt_de(uid, d.get("c", ""))
             if not txt:

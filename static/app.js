@@ -291,6 +291,7 @@ async function abrir(nombre) {
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
   Linea.recargar();
   if (!S.revCargada) { S.revCargada = true; cargarRevision(); } else avisoRevision();
+  $("af-estado").textContent = "";
   S.orto = {}; $("or-lista").replaceChildren(); $("or-estado").textContent = ""; $("orto").open = false;
   $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
   medirBarra();
@@ -681,6 +682,34 @@ $("dt-archivo").onchange = () => {
   im.src = url;
 };
 
+// ---------- Afinar cuándo entra cada frase con la voz real ----------
+async function afinarLineas(indices, opciones) {
+  const est = $("af-estado"), auto = !!(opciones && opciones.auto);
+  const ord = [...indices].filter((i) => S.modelo.lineas[i]).sort((a, b) => t0(S.modelo.lineas[a]) - t0(S.modelo.lineas[b]));
+  if (!ord.length) { est.textContent = "No hay frases que afinar."; return null; }
+  est.textContent = "⏳ Analizando la voz de la canción (unos segundos)…";
+  let r;
+  try { r = await api("/api/letra/afinar", {c: S.nombre, frases: ord.map((i) => [t0(S.modelo.lineas[i]), t1(S.modelo.lineas[i])])}); }
+  catch (e) { est.textContent = "⚠️ " + e.message; return null; }
+  if (!r.fiable) { est.textContent = "ℹ️ " + r.mensaje; return {cambiadas: 0, mensaje: r.mensaje}; }
+  const bpm = parseFloat(String(S.modelo.bpm).replace(",", ".")) || 300, beatMs = 15000 / bpm;
+  const cambios = ord.map((i, k) => [i, r.frases[k]]).filter(([, f]) => f && f.cambio);
+  if (!cambios.length) { est.textContent = "✅ Todas las frases ya entran donde empieza la voz (" + ord.length + " revisadas)."; return {cambiadas: 0, revisadas: ord.length}; }
+  if (!auto) antesDeCambiar();
+  let suma = 0, mayor = 0;
+  cambios.forEach(([i, f]) => {
+    const l = S.modelo.lineas[i], a = t0(l), b = t1(l), k = b > a ? Math.max(0.3, Math.min(3, (f.b - f.a) / (b - a))) : 1, A = l.notas[0].ini;
+    const nuevoA = Math.max(0, Math.round((f.a * 1000 - S.modelo.gap) / beatMs));
+    l.notas.forEach((n) => { n.ini = Math.max(0, Math.round(nuevoA + (n.ini - A) * k)); if (Math.abs(k - 1) > 0.02) n.dur = Math.max(1, Math.round(n.dur * k)); });
+    suma += Math.abs(f.a - a); mayor = Math.max(mayor, Math.abs(f.a - a));
+  });
+  S.modelo.lineas.sort((p, q) => t0(p) - t0(q)); pintarLineas();
+  est.textContent = "✅ " + cambios.length + " de " + ord.length + " frases ajustadas a la voz (entrada: media " + (suma / cambios.length).toFixed(2) + " s, máx " + mayor.toFixed(2) + " s)" + (r.con_instrumental ? "" : " · sin instrumental: menos fiable") + ". Ctrl+Z deshace.";
+  return {cambiadas: cambios.length, revisadas: ord.length, media: suma / cambios.length};
+}
+$("af-todas").onclick = () => afinarLineas(S.modelo.lineas.map((_, i) => i));
+$("af-sel").onclick = () => { if (!S.sel.size) { $("af-estado").textContent = "Selecciona antes algunas frases (toca su número)."; return; } afinarLineas([...S.sel]); };
+
 // ---------- Revisión ortográfica ----------
 const PALABRA = /[\p{L}\p{M}'’]+(?:-[\p{L}\p{M}]+)*/gu;
 S.orto = {};
@@ -814,7 +843,11 @@ $("t-aplicar").onclick = () => {
   S.modelo.lineas.sort((a, b) => t0(a) - t0(b));
   pintarLineas();
   $("t-resultado").hidden = true; S.tramo.resultado = null;
-  $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + ". Revisa el texto y guarda (Ctrl+Z deshace).";
+  $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + ". Revisando cuándo entra cada frase…";
+  const nuevas = r.lineas.map((l) => S.modelo.lineas.indexOf(l)).filter((i) => i >= 0);
+  afinarLineas(nuevas, {auto: true}).then((x) => {
+    $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + (x && x.cambiadas ? ". 🎯 Entradas ajustadas a la voz en " + x.cambiadas + " frases" : (x && x.mensaje ? ". " + x.mensaje : "")) + ". Revisa y guarda (Ctrl+Z deshace).";
+  });
 };
 
 

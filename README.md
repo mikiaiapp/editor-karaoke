@@ -60,6 +60,7 @@ flowchart LR
 - 🌊 **Línea de tiempo con la onda del audio**: arrastra cada frase (o sus bordes) para ajustar sus tiempos, con ratón o con el dedo.
 - 🔤 **Revisión ortográfica de la letra** con sugerencias de un clic (español, inglés, italiano, portugués y alemán; los diccionarios se descargan la primera vez).
 - 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».
+- 🎯 **Afinado de entradas**: tras pegar una letra, cada frase se ajusta a donde empieza y acaba de verdad la voz (canción − instrumental); también como botón para cualquier canción.
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
 - 📝 **Pega o sube la letra buena (.txt) y se alinea con el audio**: antes se limpia y se analiza (secciones, repeticiones, acordes, parecido con la canción) y, si los encabezados nombran a los cantantes (`[Verse 1: The Weeknd]`), reparte las voces del dúo y después marca las frases que casi no se oyen.
 - 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.

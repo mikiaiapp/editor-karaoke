@@ -159,6 +159,12 @@
       <p class="nota">Lo que pongas aquí lo usan la biblioteca, las listas y la búsqueda (también en la app de la tele). Los textos se guardan con «Guardar»; la carátula se cambia al elegirla.</p>
       <div id="dt-estado" class="estado"></div>
     </details>
+    <details id="afinar" class="caja">
+      <summary>🎯 Afinar cuándo entra cada frase</summary>
+      <div class="fila"><button id="af-todas" class="principal" type="button">🎯 Todas las frases</button><button id="af-sel" type="button">Solo las seleccionadas</button></div>
+      <div id="af-estado" class="estado"></div>
+      <p class="nota">Analiza la voz real de la canción (la canción menos su instrumental) y pega el inicio y el final de cada frase a donde de verdad se empieza y se deja de cantar, si está a menos de 1,5 s del tiempo actual. Se hace solo al aplicar una letra nueva; aquí se puede repetir cuando quieras y se deshace con Ctrl+Z. Tarda unos segundos.</p>
+    </details>
     <details id="orto" class="caja">
       <summary>🔤 Revisión ortográfica de la letra</summary>
       <div class="fila"><label>Idioma <select id="or-idioma"><option value="">Según la canción</option><option value="es">Español</option><option value="en">English</option><option value="it">Italiano</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
