@@ -337,7 +337,8 @@ registerProcessor('captura',Captura);`;
     $("kp-record").textContent = "";
     $("kp-consejo").replaceChildren();
     api("/api/karaoke/consejo?c=" + encodeURIComponent(nombre)).then((r) => {             // quién encaja con esta canción según lo que ha cantado cada uno (uno por voz en un dúo)
-      if (K.nombre === nombre) $("kp-consejo").replaceChildren(...r.consejos.map((x) => el("div", {className: x.bien ? "bien" : "ojo", textContent: (x.bien ? "🎯 " : "⚠️ ") + x.texto})));
+      if (K.nombre === nombre && r.consejos.length) $("kp-consejo").replaceChildren(...r.consejos.map((x) => el("div", {className: x.bien ? "bien" : "ojo", textContent: (x.bien ? "🎯 " : "⚠️ ") + x.texto})),
+        el("small", {className: "nota", textContent: "Según el tono de las canciones que ha cantado cada uno"}));
     }).catch(() => {});
     api("/api/karaoke/historial?c=" + encodeURIComponent(nombre)).then((h) => { if (h.mejores.length) $("kp-record").textContent = "🏆 Récord: " + h.mejores[0].puntos + " puntos (" + h.mejores[0].jugador + ") · cantada " + h.veces + (h.veces === 1 ? " vez" : " veces"); }).catch(() => {});
     $("kar-prep").hidden = false;

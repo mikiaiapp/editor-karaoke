@@ -21,7 +21,7 @@ w.fetch = async (url, op) => {
   if (url === "/api/trabajos/voces") return J({id: 77});
   if (url === "/api/trabajos") return J([{id: 77, estado: "hecho", progreso: "100|hecho|ok", resultado: {detectado: true, cantantes: ["Voz aguda", "Voz grave"], voces: [1, 2, 3, 1, 2, 1], con_instrumental: true}}]);
   if (url.startsWith("/api/karaoke/aconsejadas")) return J({centro: 3, total: 2, canciones: [{nombre: "a", titulo: "A", artista: "X", cover: null, duo: false, voz: 0, dif: -1, cantada: true}, {nombre: "d", titulo: "D", artista: "Y", cover: null, duo: true, voz: 2, dif: 2, cantada: false}]});
-  if (url.startsWith("/api/karaoke/consejo")) return J({consejos: [{texto: "Voz 1 (Zzoilo): Le va bien a Mario", bien: true}, {texto: "Voz 2 (Aitana): Grave para todos (la más cercana: Marta)", bien: false}]});
+  if (url.startsWith("/api/karaoke/consejo")) return J({consejos: [{texto: "Voz 1 (Zzoilo): Va con la voz de Mario", bien: true}, {texto: "Voz 2 (Aitana): Demasiado grave para las voces de casa (la que más se acerca: Marta)", bien: false}]});
   if (url === "/api/ortografia") return J({idioma: "es", dudosas: {amoor: ["amor"]}});
   if (url === "/api/repartir") { const b = JSON.parse(op.body); return J({notas: b.notas.map((n, i) => Object.assign({}, n, {txt: i ? "mío" : b.texto.split(" ")[0] + " "}))}); }
   if (url === "/api/revision") return J({total: 5, revisadas: 1, con_problemas: 1, pendientes: [{nombre: "x", titulo: "X", artista: "Y", cover: null, puntos: 40, motivos: ["un hueco largo sin letra"]}]});

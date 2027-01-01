@@ -717,9 +717,9 @@ def consejo_voz(centros, pitch):
         return None
     ajustan = sorted((j for j, c in centros.items() if ajuste_voz(c, pitch) == 0), key=lambda j: abs(centros[j] - pitch))
     if ajustan:
-        return {"texto": "Le va bien a " + ", ".join(ajustan[:3]), "bien": True}
+        return {"texto": "Va con la voz de " + ", ".join(ajustan[:3]), "bien": True}
     j = min(centros, key=lambda k: abs(centros[k] - pitch))
-    return {"texto": "%s para todos (la más cercana: %s)" % ("Aguda" if pitch > centros[j] else "Grave", j), "bien": False}
+    return {"texto": "Demasiado %s para las voces de casa (la que más se acerca: %s)" % ("aguda" if pitch > centros[j] else "grave", j), "bien": False}
 
 
 def consejos_cancion(uid, nombre):
