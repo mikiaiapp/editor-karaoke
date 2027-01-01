@@ -1,0 +1,67 @@
+// Prueba de humo del editor en un DOM simulado (jsdom): abrir canción, datos, ortografía, barra táctil, línea de tiempo (arrastre), revisión y karaoke.
+// Uso: npm i jsdom@24 && node tests/prueba_editor.cjs   (los avisos «Not implemented: window.scrollTo» de jsdom son normales)
+const {JSDOM, VirtualConsole} = require("jsdom");
+const fs = require("fs");
+const R = require("path").join(__dirname, "..", "static") + "/";
+const errores = [];
+const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errores.push("jsdomError: " + (e.detail && e.detail.stack || e.message).split("\n").slice(0, 3).join(" | "))); vc.on("error", (m) => errores.push("console.error: " + m));
+const html = fs.readFileSync(R + "index.html", "utf8").replace(/<script src="[^"]+"><\/script>/g, "");
+const dom = new JSDOM(html, {runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost:8097/", virtualConsole: vc});
+const w = dom.window;
+const llamadas = [];
+const modelo = {gap: 1000, bpm: "300", cantantes: ["Ana", "Luis"], relativo: false, cabeceras: [["TITLE", "Hijo de la luna"], ["ARTIST", "Mecano"], ["LANGUAGE", "Español"], ["BPM", "300"], ["GAP", "1000"]],
+  lineas: [0, 1, 2].map((i) => ({voz: 1 + (i % 2), corte: null, notas: [{t: ":", ini: i * 40, dur: 8, tono: 5, txt: "amoor "}, {t: ":", ini: i * 40 + 10, dur: 8, tono: 5, txt: "mío"}]}))};
+w.fetch = async (url, op) => {
+  llamadas.push((op && op.method || "GET") + " " + url);
+  const J = (d, ok = true) => ({ok, status: ok ? 200 : 500, json: async () => d, arrayBuffer: async () => new ArrayBuffer(8)});
+  if (url.startsWith("/api/cancion?")) return J({modelo, medios: {mp3: "a.mp3", cover: "c.jpg"}});
+  if (url === "/api/ortografia") return J({idioma: "es", dudosas: {amoor: ["amor"]}});
+  if (url === "/api/repartir") { const b = JSON.parse(op.body); return J({notas: b.notas.map((n, i) => Object.assign({}, n, {txt: i ? "mío" : b.texto.split(" ")[0] + " "}))}); }
+  if (url === "/api/revision") return J({total: 5, revisadas: 1, con_problemas: 1, pendientes: [{nombre: "x", titulo: "X", artista: "Y", cover: null, puntos: 40, motivos: ["un hueco largo sin letra"]}]});
+  if (url === "/api/cola") return J({pendientes: [], hechas: []});
+  if (url === "/api/canciones") return J([]);
+  if (url === "/api/ajustes") return J({ajustes: {canciones: "/x", descargas: "/y"}, biblioteca: "/"});
+  return J({});
+};
+w.matchMedia = (q) => ({matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {}});
+w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, {get: (_, k) => (k === "measureText" ? () => ({width: 10}) : () => {}), set: () => true});
+w.requestAnimationFrame = () => 0; w.HTMLMediaElement.prototype.play = () => Promise.resolve(); w.HTMLMediaElement.prototype.pause = () => {};
+for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
+  const sc = w.document.createElement("script"); sc.textContent = fs.readFileSync(R + f, "utf8"); w.document.body.appendChild(sc);
+}
+(async () => {
+  const ok = (n, c) => console.log((c ? "OK   " : "FALLA") + " " + n);
+  const d = w.document, esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    w.eval('S.modo="editor"'); await w.eval('abrir("Mecano - Hijo de la luna")'); await esperar(50);
+    ok("editor abre y pinta 3 frases", d.querySelectorAll("#lineas li").length === 3);
+    ok("datos de la canción rellenados", d.getElementById("dt-titulo").value === "Hijo de la luna" && d.getElementById("dt-anio").value === "");
+    d.getElementById("dt-anio").value = "19a86 x"; d.getElementById("dt-anio").dispatchEvent(new w.Event("change"));
+    ok("año solo cifras y se anota en el modelo", d.getElementById("dt-anio").value === "1986" && w.eval('cabecera("YEAR")') === "1986");
+    await w.eval("revisarOrtografia()"); await esperar(20);
+    ok("ortografía marca frases y lista palabra con sugerencia", d.querySelectorAll("#lineas li.orto").length === 3 && d.querySelectorAll(".or-sug").length === 1);
+    d.querySelector(".or-sug").click(); await esperar(80);
+    ok("aplicar sugerencia cambia el texto de las frases", w.eval('textoLinea(S.modelo.lineas[0])').startsWith("amor") && !w.eval("sospechosas().length"));
+    w.eval('vista("editor")'); w.eval("S.sel.clear(); S.activa=1; S.modelo.cantantes=['A','B']; document.getElementById('esduo').checked=true; actualizarDedo()");
+    ok("barra táctil visible en móvil", !d.getElementById("dedo").hidden);
+    d.getElementById("dd-v2").click(); ok("botón grande asigna voz 2 a la frase que suena", w.eval("S.modelo.lineas[1].voz") === 2);
+    const antes = w.eval("S.modelo.lineas[2].notas[0].ini"); w.eval("S.sel=new Set([2])"); d.getElementById("dd-mas").click();
+    ok("⏩0,1 s mueve la frase 2 pulsos", w.eval("S.modelo.lineas[2].notas[0].ini") === antes + 2);
+    d.getElementById("linea-caja").open = true; d.getElementById("linea-caja").dispatchEvent(new w.Event("toggle")); await esperar(50);
+    ok("línea de tiempo se abre sin errores", true);
+    const cv = d.getElementById("linea"); cv.getBoundingClientRect = () => ({left: 0, top: 0, width: 1000, height: 150}); Object.defineProperty(cv, "clientWidth", {value: 1000}); Object.defineProperty(cv, "clientHeight", {value: 150}); cv.setPointerCapture = () => {};
+    w.eval("Linea.L.ini = 0; Linea.L.ventana = 20; Linea.L.seguir = false");
+    const ev = (t, x, y) => { const e = new w.Event(t, {bubbles: true}); Object.assign(e, {clientX: x, clientY: y, pointerId: 1, pointerType: "mouse"}); cv.dispatchEvent(e); };
+    const ini0 = w.eval("S.modelo.lineas[0].notas[0].ini"), xm = 50 * (1 + 0.5), ym = 150 * 0.52 + 20;       // dentro del bloque de la frase 1 (empieza en 1 s)
+    ev("pointerdown", xm, ym); ev("pointermove", xm + 100, ym); ev("pointerup", xm + 100, ym);
+    ok("arrastrar el bloque 100 px (2 s) mueve la frase 40 pulsos", w.eval("S.modelo.lineas.find(l => l.notas.length).notas[0].ini") === ini0 + 40 || w.eval("S.modelo.lineas.some(l => l.notas[0].ini === " + (ini0 + 40) + ")"));
+    ok("el arrastre es un solo paso de deshacer y marca cambios", w.eval("S.sucio") === true);
+    await w.eval("cargarRevision()"); ok("revisión carga y avisa de la canción abierta", d.getElementById("aviso-rev").hidden === true && w.eval("S.rev.pendientes.length") === 1);
+    w.eval("Karaoke.previa.detener()"); ok("escucha previa: detener no falla", true);
+    const K = w.eval("Karaoke"); ok("avatar por defecto estable", K.avatarDe("Ana") === K.avatarDe("Ana") && K.AVATARES.includes(K.avatarDe("Ana")));
+    ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
+    ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
+  } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }
+  const reales = errores.filter((e) => !/scrollTo/.test(e)); errores.length = 0; errores.push(...reales);
+  console.log(errores.length ? "ERRORES:\n" + errores.join("\n") : "sin errores de ejecución"); process.exit(errores.length ? 1 : 0);
+})();

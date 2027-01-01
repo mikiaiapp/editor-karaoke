@@ -174,7 +174,7 @@ function pintarLista() {
       const star = el("button", {className: "fav" + (c.fav ? " on" : ""), textContent: c.fav ? "★" : "☆", title: "Favorita"});
       star.onclick = async (e) => { e.stopPropagation(); c.fav = !c.fav; star.textContent = c.fav ? "★" : "☆"; star.classList.toggle("on", c.fav); try { await api("/api/favorita", {c: c.nombre, valor: c.fav}); } catch (er) { c.fav = !c.fav; } };
       const extra = [star]; if (c.duo) extra.push(el("div", {className: "ins", textContent: "👥"}));
-      const tj = tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]])));
+      const tj = tarjeta((c.fav ? "★ " : "") + c.titulo, c.artista, c.cover, c.nombre, () => alElegir(c.nombre), extra, (x, y) => menuTarjeta(x, y, c.artista + " - " + c.titulo, [["✏️ Editar", () => { S.modo = "editor"; abrir(c.nombre); }], ["🗑️ Borrar…", () => borrarCancion(c), true]]));
       conPrevia(tj, c.nombre); g.append(tj);
     }
     $("estado-lista").textContent = ls.length + " canciones";
