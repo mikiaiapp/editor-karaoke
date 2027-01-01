@@ -18,6 +18,8 @@ w.fetch = async (url, op) => {
   if (url === "/api/letra/analizar") return J({ok: true, lineas: 4, palabras: 12, parecido: 20, avisos: ["Se han quitado 1 encabezados de sección ([Coro])."], secciones: ["[Coro]"], repeticiones: 0});
   if (url === "/api/letra/afinar") { const b = JSON.parse(op.body); return J({fiable: true, con_instrumental: true, voz: 0.7, frases: b.frases.map(([a, c]) => ({a: a + 0.5, b: c + 0.5, cambio: true}))}); }
   if (url.startsWith("/api/letra/buscar")) return J({resultados: [{id: 1, titulo: "Popular", artista: "The Weeknd", album: "The Idol", duracion: 215, sincronizada: true, letra: "I've seen the devil\nDown Sunset"}]});
+  if (url === "/api/trabajos/voces") return J({id: 77});
+  if (url === "/api/trabajos") return J([{id: 77, estado: "hecho", progreso: "100|hecho|ok", resultado: {detectado: true, cantantes: ["Voz aguda", "Voz grave"], voces: [1, 2, 3, 1, 2, 1], con_instrumental: true}}]);
   if (url === "/api/ortografia") return J({idioma: "es", dudosas: {amoor: ["amor"]}});
   if (url === "/api/repartir") { const b = JSON.parse(op.body); return J({notas: b.notas.map((n, i) => Object.assign({}, n, {txt: i ? "mío" : b.texto.split(" ")[0] + " "}))}); }
   if (url === "/api/revision") return J({total: 5, revisadas: 1, con_problemas: 1, pendientes: [{nombre: "x", titulo: "X", artista: "Y", cover: null, puntos: 40, motivos: ["un hueco largo sin letra"]}]});
@@ -72,6 +74,9 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     ok("afinar mueve las frases al instante que dice el servidor (+0,5 s = 10 pulsos) y avisa", rf.cambiadas === 3 && w.eval("S.modelo.lineas[0].notas[0].ini") === antesIni + 10 && /ajustadas a la voz/.test(d.getElementById("af-estado").textContent));
     await w.eval("buscarLetra()"); await esperar(10); d.querySelector("#t-letra-res .lr-op").click(); await esperar(10);
     ok("buscar letra: se lista el resultado y al elegirlo pasa al cuadro de la letra", d.getElementById("t-letra").value.startsWith("I've seen the devil") && d.getElementById("t-letra-res").hidden);
+    w.eval("S.modelo.cantantes = null; document.getElementById('esduo').checked = false; S.modelo.lineas = [0,1,2,3,4,5].map(i => ({voz: 1, corte: null, notas: [{t: ':', ini: i*40, dur: 8, tono: 5, txt: 'hola '}]}))");
+    const rv = await w.eval("repartirVoces()");
+    ok("repartir voces por el timbre: activa el dúo y asigna 1/2/ambos a cada frase", rv && rv.aplicado && JSON.stringify(w.eval("S.modelo.lineas.map(l => l.voz)")) === "[1,2,3,1,2,1]" && w.eval("S.modelo.cantantes[0]") === "Voz aguda");
     ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
     ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
   } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }

@@ -259,7 +259,7 @@ def _pedido_remoto(t, aj, pedido, maximo_sin_recoger):
                 m = re.match(r"^(\d+\|\w+\|)(.*)$", p)
                 _log(t["id"], m[1] + "🖥️ en el PC: " + m[2] if m else "🖥️ en el PC: " + p)
     finally:
-        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar", ".letra.tmp"):
+        for ext in (".pedido.json", ".pedido.tmp", ".recibido", ".progreso", ".resultado.json", ".resultado.tmp", ".error", ".cancelar", ".letra.tmp", ".frases.tmp"):
             try:
                 os.remove(ruta(ext))
             except OSError:
@@ -331,6 +331,41 @@ def _tramo_remoto(t, aj):
     if d.get("letra") and res.get("aviso"):
         return "%d frases alineadas con tu letra (PC antiguo: alineado en el servidor)" % len(res["lineas"])
     return "%d frases nuevas (%d palabras) reconocidas en el PC" % (len(res["lineas"]), res.get("palabras", 0)) if res["lineas"] else "No se ha encontrado letra en ese tramo"
+
+
+def _voces(t):
+    """Reparte las voces de un dúo por el timbre (en el PC con tarjeta gráfica si está activo; si no, aquí). El resultado lo aplica la interfaz."""
+    uid, d = t["usuario_id"], t["datos"]
+    aj = db.ajustes_get(uid)
+    if aj["remoto"] and aj["descargas"]:
+        if _pc_activo(aj):
+            pedido = {"tipo": "voces", "cancion": d["cancion"].partition("::")[0], "txt": d.get("txt") or "", "frases": d["frases"]}
+            res = _pedido_remoto(t, aj, pedido, 180)
+            db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+            return "Voces repartidas en el PC" if res.get("detectado") else "No se distinguen dos voces en esta canción"
+        _log(t["id"], "5|voz|El PC no responde (¿apagado?): se hace en este servidor, más lento")
+        time.sleep(3)
+    if not herramientas.estado()["listo"]:
+        raise RuntimeError("Las herramientas de procesado no están instaladas (Ajustes → Herramientas de procesado).")
+    salida = os.path.join(DATOS, "procesado", "voces_%d.json" % t["id"])
+    frases = os.path.join(DATOS, "procesado", "voces_%d_frases.json" % t["id"])
+    with open(frases, "w", encoding="utf-8") as f:
+        json.dump(d["frases"], f)
+    cmd = [herramientas.python(), os.path.join(AQUI, "procesado", "voces.py"), "--cancion", d["cancion_ruta"], "--frases", frases,
+           "--local", os.path.join(DATOS, "procesado"), "--salida", salida]
+    if d.get("txt"):
+        cmd += ["--txt", d["txt"]]
+    codigo, lineas = _ejecutar(cmd, t["id"], env=herramientas.entorno())
+    try:
+        os.remove(frases)
+    except OSError:
+        pass
+    if codigo != 0 or not os.path.exists(salida):
+        raise RuntimeError("; ".join(l for l in lineas[-3:] if l.strip())[:300] or "falló el reparto de voces")
+    res = json.load(open(salida, encoding="utf-8"))
+    os.remove(salida)
+    db.trabajo_set(t["id"], datos=dict(d, resultado=res))
+    return "Voces repartidas" if res.get("detectado") else "No se distinguen dos voces en esta canción"
 
 
 def _video_pc(t):
@@ -577,7 +612,7 @@ def _instalar(t):
     return "Herramientas instaladas"
 
 
-TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "recorte": _recorte, "video": _video, "video_pc": _video_pc, "instalar": _instalar}
+TIPOS = {"descarga": _descarga, "procesar": _procesar, "tramo": _tramo, "voces": _voces, "recorte": _recorte, "video": _video, "video_pc": _video_pc, "instalar": _instalar}
 REMOTOS = {"video_pc"}                 # esperan al PC en su propio hilo: no ocupan el trabajador (que sigue con descargas, recortes…)
 
 

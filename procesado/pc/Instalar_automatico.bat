@@ -15,6 +15,7 @@ copy /y "%~dp0tramo.py" "%BASE%\auto\" >nul || goto error
 copy /y "%~dp0videos.py" "%BASE%\auto\" >nul || goto error
 copy /y "%~dp0ultrastar.py" "%BASE%\auto\" >nul || goto error
 copy /y "%~dp0letra.py" "%BASE%\auto\" >nul || goto error
+copy /y "%~dp0voces.py" "%BASE%\auto\" >nul || goto error
 del "%BASE%\parar-vigilante"
 powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $l=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Startup')+'\KaraokeMiki.lnk'); $l.TargetPath=$env:PYW; $l.Arguments='\"'+$env:BASE+'\auto\vigilar.py\" --herramientas \"'+$env:HERR+'\"'; $l.Save(); Start-Process $l.FullName" || goto error
 echo.

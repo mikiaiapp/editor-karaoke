@@ -159,6 +159,12 @@
       <p class="nota">Lo que pongas aquí lo usan la biblioteca, las listas y la búsqueda (también en la app de la tele). Los textos se guardan con «Guardar»; la carátula se cambia al elegirla.</p>
       <div id="dt-estado" class="estado"></div>
     </details>
+    <details id="voces" class="caja">
+      <summary>🎤 Repartir las voces del dúo por el timbre</summary>
+      <div class="fila"><button id="vz-ir" class="principal" type="button">🎤 Detectar las voces de todas las frases</button></div>
+      <div id="vz-estado" class="estado"></div>
+      <p class="nota">Distingue a los cantantes por el timbre y la altura de su voz (los mismos modelos que al convertir un dúo): pone cada frase en la voz 1, la voz 2 o «ambos», y activa el modo dúo con nombres «Voz aguda / Voz grave» que puedes cambiar. Necesita el audio de la canción y, si no hay instrumental, separa la voz antes (tarda más; en el PC con tarjeta gráfica es rápido). Se deshace con Ctrl+Z. Si la letra pegada ya trae los cantantes en los encabezados (<code>[Verse 1: The Weeknd]</code>), no hace falta.</p>
+    </details>
     <details id="afinar" class="caja">
       <summary>🎯 Afinar cuándo entra cada frase</summary>
       <div class="fila"><button id="af-todas" class="principal" type="button">🎯 Todas las frases</button><button id="af-sel" type="button">Solo las seleccionadas</button></div>
@@ -186,6 +192,7 @@
       </div>
       <div class="fila"><button id="t-toda" type="button" title="Pone el inicio al principio y el fin al final de la canción">🎼 Toda la canción</button></div>
       <details class="info" id="t-letra-caja"><summary>📝 Tengo la letra buena: pegarla y alinearla con el audio</summary>
+        <label class="check" title="Tras aplicar la letra, analiza el timbre de cada frase y reparte las voces entre los dos cantantes (si la letra no trae ya los cantantes en los encabezados)"><input type="checkbox" id="t-voces-auto"> Repartir también las voces del dúo por el timbre</label>
         <label class="check" title="Por defecto se quitan los coros entre paréntesis, como «(Uh-huh)», porque no se cantan en el karaoke"><input type="checkbox" id="t-coros"> Conservar también los coros entre paréntesis</label>
         <div class="fila"><input id="t-letra-q" placeholder="Artista y título" class="busca-letra"><button id="t-letra-buscar" type="button">🔎 Buscar la letra en internet</button></div>
         <div id="t-letra-res" class="letra-res" hidden></div>

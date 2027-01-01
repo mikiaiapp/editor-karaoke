@@ -1128,6 +1128,15 @@ class Manejador(BaseHTTPRequestHandler):
                 datos["letra"] = letra
                 datos["coros"] = bool(d.get("coros"))
             return self._json({"id": trabajos.encolar(uid, "tramo", ("Alinear letra en %s (%s–%s)" if letra else "Reconocer %s (%s–%s)") % (d["c"][:40], int(ini), int(fin)), datos)})
+        if ruta == "/api/trabajos/voces":
+            c = carpeta_segura(uid, d["c"])
+            if not c:
+                raise ValueError("canción no encontrada")
+            frases = [[float(a), float(b)] for a, b in (d.get("frases") or [])[:1500]]
+            if len(frases) < 6:
+                raise ValueError("Hacen falta al menos 6 frases para distinguir dos voces.")
+            datos = {"cancion": d["c"], "cancion_ruta": c, "txt": os.path.basename(txt_de(uid, d["c"]) or ""), "frases": frases}
+            return self._json({"id": trabajos.encolar(uid, "voces", "Repartir voces de %s" % d["c"][:50], datos)})
         if ruta == "/api/trabajos/recortar":
             c = carpeta_segura(uid, d["c"])
             if not c:

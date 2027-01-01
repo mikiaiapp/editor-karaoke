@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Vigila la carpeta «Nuevas» y lanza el extractor cuando entra un vídeo (se instala con Instalar_automatico.bat)."""
-import argparse, os, subprocess, sys, threading, time
+import argparse, json, os, subprocess, sys, threading, time
 from datetime import datetime
 from pathlib import Path
 
@@ -105,6 +105,15 @@ def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note
             cmd = [str(python), str(here / "videos.py"), "--raiz", str(news.parent), "--salida", str(salida)]
             if d.get("carpetas"):
                 cmd += ["--carpetas", *[c for c in d["carpetas"] if c == Path(c).name]]
+        elif tipo == "voces":                           # repartir las voces de un dúo por el timbre
+            cancion = news.parent / d["cancion"]
+            if d["cancion"] != Path(d["cancion"]).name or not cancion.is_dir():
+                raise RuntimeError(f"no encuentro la canción «{d['cancion']}» en {news.parent}")
+            frases = carpeta / f"{ident}.frases.tmp"
+            frases.write_text(json.dumps(d.get("frases") or []), encoding="utf-8")
+            cmd = [str(python), str(here / "voces.py"), "--cancion", str(cancion), "--frases", str(frases), "--local", str(base), "--salida", str(salida)]
+            if d.get("txt"):
+                cmd += ["--txt", d["txt"]]
         else:
             cancion = news.parent / d["cancion"]
             if d["cancion"] != Path(d["cancion"]).name or not cancion.is_dir():
@@ -121,7 +130,7 @@ def ejecutar_pedido(carpeta, ident, d, tipo, news, here, base, python, env, note
                 cmd += ["--con-coros"]
             if d.get("modelo"):
                 cmd += ["--modelo", d["modelo"]]
-        note(f"{tipo} {ident}: " + (f"{d['cancion']} {d['ini']}-{d['fin']} s" if tipo == "tramo" else f"{len(d.get('carpetas') or []) or 'toda la biblioteca'}"))
+        note(f"{tipo} {ident}: " + (f"{d['cancion']} {d['ini']}-{d['fin']} s" if tipo == "tramo" else d["cancion"] if tipo == "voces" else f"{len(d.get('carpetas') or []) or 'toda la biblioteca'}"))
         p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         ultimas = []

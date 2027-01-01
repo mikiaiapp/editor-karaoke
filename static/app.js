@@ -291,7 +291,7 @@ async function abrir(nombre) {
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
   Linea.recargar();
   if (!S.revCargada) { S.revCargada = true; cargarRevision(); } else avisoRevision();
-  $("af-estado").textContent = "";
+  $("af-estado").textContent = ""; $("vz-estado").textContent = "";
   S.orto = {}; $("or-lista").replaceChildren(); $("or-estado").textContent = ""; $("orto").open = false;
   $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
   medirBarra();
@@ -682,6 +682,36 @@ $("dt-archivo").onchange = () => {
   im.src = url;
 };
 
+// ---------- Repartir las voces del dúo por el timbre (trabajo en el PC o en el servidor) ----------
+async function repartirVoces(opciones) {
+  const est = $("vz-estado"), auto = !!(opciones && opciones.auto), boton = $("vz-ir");
+  const ord = S.modelo.lineas.map((_, i) => i).sort((a, b) => t0(S.modelo.lineas[a]) - t0(S.modelo.lineas[b]));
+  if (ord.length < 6) { est.textContent = "Hacen falta al menos 6 frases para distinguir dos voces."; return null; }
+  boton.disabled = true; est.textContent = "⏳ Enviando el trabajo…";
+  try {
+    const r = await api("/api/trabajos/voces", {c: S.nombre, frases: ord.map((i) => [t0(S.modelo.lineas[i]), t1(S.modelo.lineas[i])])});
+    let t;
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      t = (await api("/api/trabajos")).find((x) => x.id === r.id);
+      if (!t) throw new Error("el trabajo ha desaparecido");
+      if (t.estado === "en curso" || t.estado === "en cola") { est.textContent = "⏳ " + (t.progreso || "en cola").replace(/^\d+\|\w+\|/, ""); continue; }
+      break;
+    }
+    if (t.estado !== "hecho" || !t.resultado) throw new Error((t.progreso || t.estado).replace(/^\d+\|\w+\|/, ""));
+    const res = t.resultado;
+    if (!res.detectado) { est.textContent = "ℹ️ No se distinguen dos voces en esta canción (o una canta casi todo): no se ha tocado nada."; return {aplicado: false}; }
+    if (!auto) antesDeCambiar();
+    if (!S.modelo.cantantes) { S.modelo.cantantes = res.cantantes.slice(); $("esduo").checked = true; $("cant1").value = res.cantantes[0]; $("cant2").value = res.cantantes[1]; ajustarDuo(); }
+    const cuenta = {1: 0, 2: 0, 3: 0};
+    ord.forEach((i, k) => { const v = res.voces[k]; if ([1, 2, 3].includes(v)) { S.modelo.lineas[i].voz = v; cuenta[v]++; } });
+    pintarLineas();
+    est.textContent = "✅ Voces repartidas: " + nombreVoz(1) + " " + cuenta[1] + " frases · " + nombreVoz(2) + " " + cuenta[2] + " · ambos " + cuenta[3] + (res.con_instrumental ? "" : " · sin instrumental: menos fiable") + ". Revisa y guarda (Ctrl+Z deshace).";
+    return {aplicado: true, cuenta};
+  } catch (e) { est.textContent = "⚠️ " + e.message; return null; } finally { boton.disabled = false; }
+}
+$("vz-ir").onclick = () => repartirVoces();
+
 // ---------- Afinar cuándo entra cada frase con la voz real ----------
 async function afinarLineas(indices, opciones) {
   const est = $("af-estado"), auto = !!(opciones && opciones.auto);
@@ -865,7 +895,8 @@ $("t-aplicar").onclick = () => {
   $("t-resultado").hidden = true; S.tramo.resultado = null;
   $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + ". Revisando cuándo entra cada frase…";
   const nuevas = r.lineas.map((l) => S.modelo.lineas.indexOf(l)).filter((i) => i >= 0);
-  afinarLineas(nuevas, {auto: true}).then((x) => {
+  afinarLineas(nuevas, {auto: true}).then(async (x) => {
+    if ($("t-voces-auto").checked && !duoLetra) { $("t-estado").textContent = "Aplicado. Repartiendo las voces del dúo por el timbre…"; $("voces").open = true; await repartirVoces({auto: true}); }
     $("t-estado").textContent = "Aplicado: " + quita.length + " frases sustituidas por " + r.lineas.length + (duoLetra ? " (dúo: voces repartidas según la letra)" : "") + (x && x.cambiadas ? ". 🎯 Entradas ajustadas a la voz en " + x.cambiadas + " frases" : (x && x.mensaje ? ". " + x.mensaje : "")) + ". Revisa y guarda (Ctrl+Z deshace).";
   });
 };
