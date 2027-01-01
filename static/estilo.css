@@ -551,3 +551,5 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 
 #lineas li.orto .texto{box-shadow:inset 0 -3px 0 #ffab40}
 .or-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde)}.or-sug{background:#ff4081;color:#fff}
+
+#linea-caja{margin-top:8px}#linea{width:100%;height:150px;display:block;border-radius:10px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}.li-barra{gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.li-barra button{padding:4px 10px}

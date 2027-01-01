@@ -289,6 +289,7 @@ async function abrir(nombre) {
   aviso.textContent = S.modelo.relativo ? "⚠️ Esta canción usa tiempos relativos (#RELATIVE): se puede ver, pero no guardar." : "⚠️ No hay vídeo ni audio en esta carpeta.";
   $("guardar").disabled = !!S.modelo.relativo;
   $("t-resultado").hidden = true; $("t-estado").textContent = ""; $("tramo").open = false;
+  Linea.recargar();
   if (!S.revCargada) { S.revCargada = true; cargarRevision(); } else avisoRevision();
   S.orto = {}; $("or-lista").replaceChildren(); $("or-estado").textContent = ""; $("orto").open = false;
   $("datos").open = false; $("dt-busqueda").hidden = true; $("dt-estado").textContent = ""; pintarDatos();
