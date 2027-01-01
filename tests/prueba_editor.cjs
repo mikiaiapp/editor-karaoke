@@ -52,9 +52,7 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     w.eval('vista("editor")'); w.eval("S.sel.clear(); S.activa=1; S.modelo.cantantes=['A','B']; document.getElementById('esduo').checked=true; actualizarDedo()");
     ok("barra táctil visible en móvil", !d.getElementById("dedo").hidden);
     ok("la barra táctil cuelga de la vista del editor (no del panel de herramientas, que se oculta)", d.getElementById("dedo").parentElement.id === "vista-editor");
-    ok("las voces de la barra táctil se ocultan si no está «Marcar en vivo»", d.getElementById("dedo-voces").hidden === true);
-    d.getElementById("envivo").checked = true; w.eval("actualizarDedo()"); ok("…y salen al activarlo", d.getElementById("dedo-voces").hidden === false);
-    d.getElementById("dd-v2").click(); ok("botón grande asigna voz 2 a la frase que suena", w.eval("S.modelo.lineas[1].voz") === 2);
+    ok("la barra táctil ya no lleva botones de voz (cada frase tiene su selector)", !d.getElementById("dedo-voces") && !d.getElementById("dd-v1"));
     const antes = w.eval("S.modelo.lineas[2].notas[0].ini"); w.eval("S.sel=new Set([2])"); d.getElementById("dd-mas").click();
     ok("⏩0,1 s mueve la frase 2 pulsos", w.eval("S.modelo.lineas[2].notas[0].ini") === antes + 2);
     d.getElementById("linea-caja").open = true; d.getElementById("linea-caja").dispatchEvent(new w.Event("toggle")); await esperar(50);
