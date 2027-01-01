@@ -640,9 +640,16 @@ def jsonl_anadir(uid, c, carpeta, titulo, artista, jugadores, tolerancia_idx, co
         return False
 
 
-def puntuaciones_todas(uid):
+def clave_actuacion(jugador, cancion, fecha, puntos):
+    """Identifica una actuación (de la web o de Android) para poder anularla: jugador, canción, segundo y puntos."""
+    return "%s|%s|%d|%d" % (jugador, cancion, int(fecha), int(puntos))
+
+
+def puntuaciones_todas(uid, todas=False):
     """Todas las puntuaciones del usuario: las de la web (base de datos) y las de la app de Android (_puntuaciones.jsonl), sin duplicar
-    las que la web ya copió al fichero y sin las versiones cortas de Android. Cada una: fecha (s), jugador, puntos, cancion (carpeta), titulo."""
+    las que la web ya copió al fichero y sin las versiones cortas de Android. Cada una: fecha (s), jugador, puntos, cancion (carpeta), titulo, clave.
+    Por defecto NO entran las de 0 puntos ni las anuladas a mano (no cuentan en medias, récords, rachas ni consejos); con `todas` salen
+    todas, marcadas con `cero` y `anulada`."""
     filas = [{"fecha": f["fecha"], "jugador": f["jugador"], "puntos": f["puntos"], "cancion": f["cancion"],
               "titulo": ("%s - %s" % (f["artista"], f["titulo"])) if f["artista"] and f["titulo"] else (f["titulo"] or f["cancion"])}
              for f in (dict(x) for x in db.q("SELECT fecha,jugador,puntos,cancion,titulo,artista FROM puntuaciones WHERE usuario_id=? AND IFNULL(voces,'') NOT LIKE '%+corta'", (uid,)))]
@@ -653,7 +660,11 @@ def puntuaciones_todas(uid):
             continue
         ruta = str(d.get("path", ""))
         filas.append({"fecha": t, "jugador": d["player"], "puntos": int(d["score"]), "cancion": id_cancion(uid, ruta), "titulo": d.get("title") or ruta})
-    return filas
+    anuladas = {f["clave"] for f in db.q("SELECT clave FROM puntos_anulados WHERE usuario_id=?", (uid,))}
+    for f in filas:
+        f["clave"] = clave_actuacion(f["jugador"], f["cancion"], f["fecha"], f["puntos"])
+        f["cero"], f["anulada"] = f["puntos"] <= 0, f["clave"] in anuladas
+    return filas if todas else [f for f in filas if not f["cero"] and not f["anulada"]]
 
 
 def dias_seguidos(tiempos):
@@ -903,6 +914,11 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({"resultados": caratulas_buscar(q.get("q", [""])[0])})
             except (OSError, ValueError) as e:
                 return self._json({"error": "No se ha podido buscar en Deezer: %s" % e}, 502)
+        if ruta == "/api/karaoke/partidas":
+            j = q.get("j", [""])[0]
+            filas = sorted((f for f in puntuaciones_todas(uid, True) if f["jugador"] == j), key=lambda f: -f["fecha"])[:150]
+            return self._json({"partidas": [{"clave": f["clave"], "titulo": f["titulo"], "cancion": f["cancion"], "puntos": f["puntos"], "fecha": f["fecha"],
+                                             "cero": f["cero"], "anulada": f["anulada"]} for f in filas]})
         if ruta == "/api/karaoke/consejo":
             return self._json({"consejos": consejos_cancion(uid, q.get("c", [""])[0])})
         if ruta == "/api/karaoke/aconsejadas":
@@ -946,6 +962,9 @@ class Manejador(BaseHTTPRequestHandler):
                 del j["canciones"], j["suma"]
                 j.update(perfil_jugador(todas, j["nombre"]))
                 jugadores.append(j)
+            for nombre in {f["jugador"] for f in puntuaciones_todas(uid, True)} - set(por):      # solo tiene partidas a 0 o anuladas: sigue saliendo para poder restaurarlas
+                jugadores.append({"nombre": nombre, "veces": 0, "media": 0, "distintas": 0, "ultima": 0, "mejores": [], "racha": 0, "racha_actual": 0, "logros": [],
+                                  "mejor": {"puntos": 0, "titulo": "—", "cancion": "", "fecha": 0}})
             jugadores.sort(key=lambda j: (-j["media"], -j["veces"]))
             top = sorted(filas, key=lambda p: -p["puntos"])[:10]
             return self._json({"jugadores": jugadores, "top": top, "total": len(filas)})
@@ -1152,6 +1171,15 @@ class Manejador(BaseHTTPRequestHandler):
             w = ortografia.limpiar(str(d.get("palabra", ""))).lower()[:40]
             if w:
                 db.ejecutar("INSERT OR IGNORE INTO orto_ignoradas(usuario_id,palabra) VALUES(?,?)", (uid, w))
+            return self._json({"ok": True})
+        if ruta == "/api/karaoke/anular":
+            clave = str(d.get("clave", ""))[:300]
+            if not clave:
+                raise ValueError("falta la partida")
+            if d.get("anular", True):
+                db.ejecutar("INSERT OR IGNORE INTO puntos_anulados(usuario_id,clave) VALUES(?,?)", (uid, clave))
+            else:
+                db.ejecutar("DELETE FROM puntos_anulados WHERE usuario_id=? AND clave=?", (uid, clave))
             return self._json({"ok": True})
         if ruta == "/api/revision/marcar":
             if not carpeta_segura(uid, d.get("c", "")):

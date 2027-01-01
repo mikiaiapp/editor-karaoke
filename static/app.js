@@ -1175,6 +1175,23 @@ async function abrirAconsejadas(jugador) {
   }));
 }
 $("acon-cerrar").onclick = () => { $("acon-modal").hidden = true; };
+// Partidas de un jugador: las de 0 puntos no cuentan en las medias y cualquiera se puede anular a mano (o restaurar)
+async function abrirPartidas(jugador) {
+  const lista = $("part-lista");
+  $("part-tit").textContent = "🧮 Partidas de " + Karaoke.avatarDe(jugador) + " " + jugador; $("part-modal").hidden = false;
+  let r;
+  try { r = (await api("/api/karaoke/partidas?j=" + encodeURIComponent(jugador))).partidas; } catch (e) { lista.textContent = "⚠️ " + e.message; return; }
+  if (!r.length) { lista.replaceChildren(el("div", {className: "cola-vacia", textContent: "Sin partidas."})); return; }
+  lista.replaceChildren(...r.map((p) => {
+    const cuenta = !p.cero && !p.anulada;
+    const b = p.cero ? el("span", {className: "nota", textContent: "0 puntos: no cuenta"})
+      : el("button", {textContent: p.anulada ? "↩ Restaurar" : "🚫 Anular", title: p.anulada ? "Volver a contarla en las medias" : "Que no cuente en las medias"});
+    if (!p.cero) b.onclick = async () => { await api("/api/karaoke/anular", {clave: p.clave, anular: !p.anulada}); abrirPartidas(jugador); cargarPuntos(); };
+    return el("div", {className: "cola-item" + (cuenta ? "" : " anulada")}, el("div", {className: "sin", textContent: cuenta ? "🎤" : "🚫"}),
+      el("div", {}, el("div", {className: "t", textContent: p.titulo}), el("div", {className: "a", textContent: p.puntos + " puntos · " + new Date(p.fecha * 1000).toLocaleString() + (p.anulada ? " · anulada a mano" : "")})), b);
+  }));
+}
+$("part-cerrar").onclick = () => { $("part-modal").hidden = true; };
 async function cargarPuntos() {
   let d;
   try { d = await api("/api/karaoke/puntos?p=" + S.periodo); } catch (e) { return; }
@@ -1193,6 +1210,8 @@ async function cargarPuntos() {
         el("div", {className: "pt-media"}, el("b", {textContent: j.media}), el("small", {textContent: "media"}))),
       el("div", {className: "pt-barra"}, barra),
       el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}),
+      el("button", {type: "button", className: "pt-acon", textContent: "🧮 Partidas y medias", title: "Ver sus partidas y anular las que no deban contar en la media",
+        onclick: (ev) => { ev.stopPropagation(); abrirPartidas(j.nombre); }}),
       el("button", {type: "button", className: "pt-acon", textContent: "🎯 Canciones aconsejadas", title: "Canciones que van con el tono de voz de " + j.nombre,
         onclick: (ev) => { ev.stopPropagation(); abrirAconsejadas(j.nombre); }}),
       el("div", {className: "pt-mejor", textContent: "🔥 Racha: " + (j.racha_actual ? j.racha_actual + " días seguidos ahora · " : "") + "mejor " + j.racha + (j.racha === 1 ? " día" : " días")}),
