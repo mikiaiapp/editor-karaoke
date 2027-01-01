@@ -7,8 +7,10 @@ const Karaoke = (function () {
     nombre: null, modelo: null, medios: {}, ctx: null, flujo: null, nodo: null, canales: 0, fs: 48000, hist: null,
     jugando: false, pausa: false, jug: [], fin: false, ultimoDibujo: 0, ultimaPuntuacion: 0, preparado: false, bps: 20, gap: 0, bpm: 300,
   };
-  const colorDe = (nombre, i) => leer("ek_kar_col_" + nombre, COLORES[i]);
-  const COLORES = ["#00e5ff", "#ff4081"];
+  // Colores de los cantantes: los mismos 7 de la app de Android (mismos nombres y valores); mientras no se elija, cada nombre tiene siempre el mismo
+  const PALETA = [["Azul", "#29B6F6"], ["Verde", "#66BB6A"], ["Naranja", "#FFA726"], ["Morado", "#B388FF"], ["Rosa", "#FF80AB"], ["Turquesa", "#1DE9B6"], ["Lima", "#C6FF00"]];
+  const indiceColor = (nombre) => { const v = parseInt(leer("ek_kar_colidx_" + nombre, ""), 10); return v >= 0 && v < PALETA.length ? v : ((hashJava(nombre || "") % PALETA.length) + PALETA.length) % PALETA.length; };
+  const colorDe = (nombre) => PALETA[indiceColor(nombre)][1];
   const BLOQUE = 1024;
   const CODIGO = `class Captura extends AudioWorkletProcessor{constructor(){super();this.n=0;this.a=new Float32Array(${BLOQUE});this.b=new Float32Array(${BLOQUE});}
 process(i){const x=i[0];if(!x||!x.length)return true;const c0=x[0],c1=x[1]||x[0];for(let k=0;k<c0.length;k++){this.a[this.n]=c0[k];this.b[this.n]=c1[k];this.n++;
@@ -359,7 +361,7 @@ registerProcessor('captura',Captura);`;
   }
   function actualizarCantar() {
     ponerPartes();
-    $("kp-col1").value = colorDe($("kp-u1").value, 0); $("kp-col2").value = colorDe($("kp-u2").value, 1);
+    $("kp-col1").value = String(indiceColor($("kp-u1").value)); $("kp-col2").value = String(indiceColor($("kp-u2").value));
     $("kp-av1").value = avatarDe($("kp-u1").value); $("kp-av2").value = avatarDe($("kp-u2").value);
     const b = $("kp-cantar"), msg = $("kp-mic-msg");
     if (!K.flujo) { b.textContent = "🎤 Activar el micrófono"; b.disabled = false; msg.textContent = "Para cantar hace falta el micrófono: el navegador pedirá permiso." + (/iPhone|iPad/.test(navigator.userAgent) ? " Para que no lo pregunte cada vez: toca «aA» en la barra de Safari → Configuración del sitio web → Micrófono → Permitir (si usas el icono de la pantalla de inicio, iOS lo pregunta siempre)." : " (solo la primera vez)"); return; }
@@ -379,7 +381,10 @@ registerProcessor('captura',Captura);`;
   });
   $("kp-prev").checked = Previa.activa(); $("kp-prev").onchange = () => { guardar("ek_kar_prev", $("kp-prev").checked ? "1" : "0"); if (!$("kp-prev").checked) Previa.detener(); };
   $("kp-oir").onclick = () => { if (Previa.actual === K.nombre) Previa.detener(); else Previa.programar(K.nombre, 0); };
-  [1, 2].forEach((i) => { $("kp-col" + i).oninput = () => guardar("ek_kar_col_" + $("kp-u" + i).value, $("kp-col" + i).value); });
+  [1, 2].forEach((i) => {
+    const sel = $("kp-col" + i); sel.replaceChildren(...PALETA.map(([n, c], k) => el("option", {value: String(k), textContent: "● " + n, style: "color:" + c})));
+    sel.onchange = () => guardar("ek_kar_colidx_" + $("kp-u" + i).value, sel.value);
+  });
   $("kp-alterna").onchange = () => { K.alterna = $("kp-alterna").value === "1"; $("kp-micro2").hidden = !K.alterna; actualizarCantar(); };
   async function activarMicro() {
     if (!navigator.mediaDevices || !window.isSecureContext) { $("kp-mic-msg").textContent = "⚠️ El micrófono necesita una conexión segura: abre la aplicación por su dirección https."; return false; }
@@ -799,5 +804,5 @@ registerProcessor('captura',Captura);`;
   $("kj-otra").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.siguiente(); else vista("canciones"); };
   $("kj-fin-salir").onclick = () => { cerrarJuego(); if (K.fiesta) K.fiesta.alSalir(); else vista("inicio"); };
 
-  return {preparar, liberarMicro, previa: Previa, avatarDe, AVATARES, estimarLatencia, inicioEstribillo, avatarPorDefecto, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
+  return {preparar, liberarMicro, previa: Previa, avatarDe, colorJugador: colorDe, PALETA, indiceColor, AVATARES, estimarLatencia, inicioEstribillo, avatarPorDefecto, jugadoresConocidos, yin, Puntuador, lineasDe, _estado: K, _dibujar: (ms, ahora) => dibujar(ms, ahora)};
 })();

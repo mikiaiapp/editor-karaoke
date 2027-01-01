@@ -1078,7 +1078,7 @@ async function cargarPuntos() {
   $("pt-total").textContent = d.total ? d.total + " actuaciones · " + d.jugadores.length + " cantantes" : "";
   if (!d.jugadores.length) cont.append(el("p", {className: "estado", textContent: "Todavía no hay puntuaciones en este periodo. ¡A cantar! 🎤"}));
   d.jugadores.forEach((j, i) => {
-    const color = COLORES_JUG[i % COLORES_JUG.length];
+    const color = Karaoke.colorJugador(j.nombre);                  // el mismo color que en la app de Android
     const barra = el("i"); barra.style.width = Math.max(3, j.media / 100) + "%"; barra.style.background = color;
     const detalle = el("div", {className: "pt-detalle", hidden: true}, ...j.mejores.map((m) => el("div", {className: "pt-fila"}, el("span", {textContent: m.titulo}), el("b", {textContent: m.puntos}))));
     const tarjeta = el("div", {className: "pt-jug"},

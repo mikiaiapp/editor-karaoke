@@ -3,8 +3,8 @@ const Fiesta = (() => {
   const A = {corta: true, propia: false, letra: "completa"};
   let fiesta = null, apuntados = new Set(), cancion = null, jugadores = [];
   const cont = () => $("vista-fiesta");
-  const COLORES = ["#00e5ff", "#ff4081", "#ffd600", "#69f0ae", "#ce93d8", "#ff9100"];
-  const color = (n) => COLORES[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORES.length];
+  const color = (n) => Karaoke.colorJugador(n);                     // mismo color y avatar que en la app de Android
+  const avatar = (n) => Karaoke.avatarDe(n);
 
   class Partida {
     constructor(jugs) { this.jugs = jugs; this.puntos = Object.fromEntries(jugs.map((j) => [j, 0])); this.cantadas = Object.fromEntries(jugs.map((j) => [j, 0])); this.usadas = new Set(); this.turno = 0; }
@@ -37,7 +37,7 @@ const Fiesta = (() => {
     const pintar = () => {
       lista.replaceChildren();
       jugadores.forEach((n) => lista.append(el("label", {className: "check"}, el("input", {type: "checkbox", checked: apuntados.has(n), onchange: (e) => { e.target.checked ? apuntados.add(n) : apuntados.delete(n); }}),
-        el("span", {className: "sw"}), " ", el("b", {textContent: n, style: "color:" + color(n)}))));
+        el("span", {className: "sw"}), " ", el("b", {textContent: avatar(n) + " " + n, style: "color:" + color(n)}))));
       if (!jugadores.length) lista.append(t("Todavía no hay jugadores: añade el primero.", "ayuda"));
     };
     pintar();
@@ -56,7 +56,7 @@ const Fiesta = (() => {
   }
   function clasificacion(c) {
     const caja = el("div", {className: "fi-clasif"});
-    fiesta.ranking().forEach(([n, p, k], i) => caja.append(el("div", {className: "fi-fila", style: "color:" + color(n)}, t((i + 1) + ".", "fi-pos"), t(n, "fi-nom"), t(p + " puntos", "fi-pts"), t(k + (k === 1 ? " canción" : " canciones"), "fi-can"))));
+    fiesta.ranking().forEach(([n, p, k], i) => caja.append(el("div", {className: "fi-fila", style: "color:" + color(n)}, t((i + 1) + ".", "fi-pos"), t(avatar(n) + " " + n, "fi-nom"), t(p + " puntos", "fi-pts"), t(k + (k === 1 ? " canción" : " canciones"), "fi-can"))));
     c.append(caja);
   }
   function turno() {
@@ -64,7 +64,7 @@ const Fiesta = (() => {
     const c = cont(); c.replaceChildren();
     if (!cancion) cancion = fiesta.elegir(S.lista);
     c.append(el("h1", {textContent: "🎉 Fiesta · ronda " + fiesta.ronda}),
-      t("Le toca a " + fiesta.jugador, "fi-turno", "color:" + color(fiesta.jugador)),
+      t("Le toca a " + avatar(fiesta.jugador) + " " + fiesta.jugador, "fi-turno", "color:" + color(fiesta.jugador)),
       t(cancion ? cancion.artista + " - " + cancion.titulo : "Sin canciones", "fi-cancion"));
     if (cancion && cancion.cover) c.append(el("img", {className: "fi-portada", src: urlMedio(cancion.nombre, cancion.cover), alt: ""}));
     c.append(el("div", {className: "fila"},

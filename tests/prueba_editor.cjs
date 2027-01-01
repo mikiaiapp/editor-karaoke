@@ -63,6 +63,7 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     await w.eval("cargarRevision()"); ok("revisión carga y avisa de la canción abierta", d.getElementById("aviso-rev").hidden === true && w.eval("S.rev.pendientes.length") === 1);
     w.eval("Karaoke.previa.detener()"); ok("escucha previa: detener no falla", true);
     const K = w.eval("Karaoke"); ok("avatar por defecto estable", K.avatarDe("Ana") === K.avatarDe("Ana") && K.AVATARES.includes(K.avatarDe("Ana")));
+    ok("avatar y color por defecto = los de Android (Ana: hashCode 65972 → 🦄 y Rosa)", K.avatarDe("Ana") === "🦄" && K.colorJugador("Ana") === "#FF80AB" && K.PALETA.length === 7 && K.AVATARES.length === 16);
     ok("estimarLatencia", K.estimarLatencia([1200, 2210, 3220, 4700], [1000, 2000, 3000, 4000]) === 220 && K.estimarLatencia([1200, 2600], [1000, 2000, 3000]) === null);
     ok("inicioEstribillo usa PREVIEWSTART", Math.round(K.inicioEstribillo({bpm: "300", gap: 0, cabeceras: [["PREVIEWSTART", "12"]], lineas: []})) === 12000);
   } catch (e) { errores.push("prueba: " + e.stack.split("\n").slice(0, 3).join(" | ")); }
