@@ -581,3 +581,5 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 #t-frases li.dudosa{color:#ffcc80}
 
 .kp-colsel{flex:none;width:112px}
+
+.busca-letra{flex:1;min-width:0}.letra-res{display:flex;flex-direction:column;gap:6px;margin:6px 0}.lr-op{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:6px 10px}.lr-op small{opacity:.75}

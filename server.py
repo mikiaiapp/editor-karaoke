@@ -343,6 +343,27 @@ def cola_revision(uid):
     return {"total": total, "revisadas": len(hechas), "con_problemas": len(res), "pendientes": res[:60]}
 
 
+# ---------- Buscador de letras (LRCLIB, base abierta y gratuita) ----------
+def buscar_letras(texto, duracion=None):
+    """Letras de LRCLIB para «artista título»: hasta 12 resultados con su letra, ordenados por lo cerca que esté su duración de la de la canción."""
+    texto = (texto or "").strip()[:150]
+    if not texto:
+        return []
+    url = "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": texto})
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "UltraStarMiki (editor de karaoke)"}), timeout=20) as r:
+        datos = json.loads(r.read().decode("utf-8", "replace"))
+    res = []
+    for x in datos:
+        letra = (x.get("plainLyrics") or "").strip()
+        if not letra or x.get("instrumental"):
+            continue
+        res.append({"id": x.get("id"), "titulo": x.get("trackName", ""), "artista": x.get("artistName", ""), "album": x.get("albumName", ""),
+                    "duracion": round(x.get("duration") or 0), "sincronizada": bool(x.get("syncedLyrics")), "letra": letra[:20000]})
+    if duracion:
+        res.sort(key=lambda x: abs((x["duracion"] or 0) - duracion))
+    return res[:12]
+
+
 # ---------- Afinado de las entradas de las frases con la voz real ----------
 def afinar_cancion(uid, nombre, frases):
     """frases: [[inicio, fin], …] en segundos. Devuelve para cada una su inicio y fin ajustados a la voz de la canción (canción − instrumental)."""
@@ -777,6 +798,12 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json({"error": "no encontrado"}, 404)
         if ruta == "/api/revision":
             return self._json(cola_revision(uid))
+        if ruta == "/api/letra/buscar":
+            try:
+                dur = float(q.get("t", ["0"])[0] or 0) or None
+                return self._json({"resultados": buscar_letras(q.get("q", [""])[0], dur)})
+            except (OSError, ValueError) as e:
+                return self._json({"error": "No se ha podido buscar la letra: %s" % e}, 502)
         if ruta == "/api/caratulas/buscar":
             try:
                 return self._json({"resultados": caratulas_buscar(q.get("q", [""])[0])})

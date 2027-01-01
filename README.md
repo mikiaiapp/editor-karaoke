@@ -62,6 +62,7 @@ flowchart LR
 - 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».
 - 🎯 **Afinado de entradas**: tras pegar una letra, cada frase se ajusta a donde empieza y acaba de verdad la voz (canción − instrumental); también como botón para cualquier canción.
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
+- 🔎 **Buscador de letras en internet** (LRCLIB, gratuito y sin clave): eliges el resultado y se carga en el editor.
 - 📝 **Pega o sube la letra buena (.txt) y se alinea con el audio**: antes se limpia y se analiza (secciones, repeticiones, acordes, parecido con la canción) y, si los encabezados nombran a los cantantes (`[Verse 1: The Weeknd]`), reparte las voces del dúo y después marca las frases que casi no se oyen.
 - 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.
 - 🏅 **Logros y rachas por día** (debut, 10 y 50 canciones, más de 5000 y 8000 puntos, superación, 3 y 7 días seguidos): se anuncian al terminar la canción y se ven en el panel de puntos.

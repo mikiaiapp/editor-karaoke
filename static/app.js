@@ -780,6 +780,26 @@ async function analizarLetra() {
 }
 $("t-coros").onchange = analizarLetra;
 $("t-letra").addEventListener("input", () => { clearTimeout(temporizadorLetra); temporizadorLetra = setTimeout(analizarLetra, 700); });
+// Buscador de letras en internet (LRCLIB): se elige un resultado y su letra pasa al cuadro, donde se analiza como cualquier otra
+async function buscarLetra() {
+  const caja = $("t-letra-res"), q = $("t-letra-q").value.trim() || (cabecera("ARTIST") + " " + cabecera("TITLE")).trim();
+  if (!q) { caja.hidden = false; caja.textContent = "Escribe artista y título."; return; }
+  $("t-letra-q").value = q; caja.hidden = false; caja.textContent = "🔎 Buscando «" + q + "»…";
+  try {
+    const dur = isFinite($("video").duration) ? Math.round($("video").duration) : 0;
+    const r = (await api("/api/letra/buscar?q=" + encodeURIComponent(q) + "&t=" + dur)).resultados;
+    if (!r.length) { caja.textContent = "No hay resultados: prueba con otro título o solo el título."; return; }
+    caja.replaceChildren(...r.map((x) => {
+      const b = el("button", {type: "button", className: "lr-op", title: x.letra.split("\n").slice(0, 4).join(" / ")},
+        el("b", {textContent: x.artista + " — " + x.titulo}),
+        el("small", {textContent: (x.album ? x.album + " · " : "") + reloj(x.duracion).replace(/\.\d$/, "") + (dur && Math.abs(x.duracion - dur) <= 3 ? " ✅ misma duración" : dur ? " (" + (x.duracion > dur ? "+" : "") + (x.duracion - dur) + " s)" : "") + (x.sincronizada ? " · con tiempos" : "")}));
+      b.onclick = () => { $("t-letra").value = x.letra; caja.hidden = true; $("t-letra").scrollIntoView({block: "nearest"}); analizarLetra(); };
+      return b;
+    }));
+  } catch (e) { caja.textContent = "⚠️ " + e.message; }
+}
+$("t-letra-buscar").onclick = buscarLetra;
+$("t-letra-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); buscarLetra(); } });
 $("t-letra-archivo").onclick = () => $("t-letra-file").click();
 $("t-letra-file").onchange = async () => {
   const f = $("t-letra-file").files[0]; $("t-letra-file").value = "";
