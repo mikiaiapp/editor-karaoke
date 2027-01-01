@@ -44,6 +44,7 @@ for (const f of ["app.js", "linea.js", "karaoke.js", "fiesta.js"]) {
     ok("aplicar sugerencia cambia el texto de las frases", w.eval('textoLinea(S.modelo.lineas[0])').startsWith("amor") && !w.eval("sospechosas().length"));
     w.eval('vista("editor")'); w.eval("S.sel.clear(); S.activa=1; S.modelo.cantantes=['A','B']; document.getElementById('esduo').checked=true; actualizarDedo()");
     ok("barra táctil visible en móvil", !d.getElementById("dedo").hidden);
+    ok("la barra táctil cuelga de la vista del editor (no del panel de herramientas, que se oculta)", d.getElementById("dedo").parentElement.id === "vista-editor");
     d.getElementById("dd-v2").click(); ok("botón grande asigna voz 2 a la frase que suena", w.eval("S.modelo.lineas[1].voz") === 2);
     const antes = w.eval("S.modelo.lineas[2].notas[0].ini"); w.eval("S.sel=new Set([2])"); d.getElementById("dd-mas").click();
     ok("⏩0,1 s mueve la frase 2 pulsos", w.eval("S.modelo.lineas[2].notas[0].ini") === antes + 2);

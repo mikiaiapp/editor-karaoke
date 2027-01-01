@@ -105,12 +105,12 @@
       <strong id="titulo"></strong>
       <span id="estado"></span>
       <span class="espacio"></span>
-      <button id="btn-herr" title="Velocidad, recortes, reconocer tramos…">🧰</button>
-      <button id="deshacer" title="Deshacer (Ctrl+Z)">↶</button>
+      <button id="btn-herr" title="Velocidad, recortes, reconocer tramos, datos de la canción, ortografía…">🧰 Herramientas</button>
+      <button id="deshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
       <button id="guardar" class="principal" title="Guardar (Ctrl+S)">💾 Guardar</button>
     </div>
     <div id="aviso" hidden></div>
-    <div id="aviso-rev" class="aviso-modo" hidden><span>🩺 <b>Necesita repaso</b> <span id="ar-motivos"></span></span> <button id="ar-hecha">✅ Ya está revisada: siguiente</button> <button id="ar-saltar">⏭ Siguiente sin marcar</button></div>
+    <div id="aviso-rev" class="aviso-modo" hidden><span>🩺 <b>Necesita repaso</b> <span id="ar-motivos"></span></span> <button id="ar-hecha">✅ Revisada: siguiente</button> <button id="ar-saltar">⏭ Saltar</button></div>
     <div id="aviso-cola" class="aviso-modo" hidden><span>📝 <b>Marcada para editar</b> <span id="ac-nota"></span></span> <button id="ac-listo">✔ Ya está arreglada: quitar de la cola</button></div>
     <div id="editor-cuerpo">
     <div id="col-izq">
@@ -191,11 +191,6 @@
         <button id="t-aplicar" class="principal" type="button">✅ Aplicar y sustituir las frases del tramo</button>
       </div>
     </details>
-    <div id="dedo" hidden data-no-ptr>
-      <div class="dedo-voces" id="dedo-voces"><button id="dd-v1" class="b1" type="button">1 <span id="dd-n1">Voz 1</span></button><button id="dd-v2" class="b2" type="button">2 <span id="dd-n2">Voz 2</span></button><button id="dd-v3" class="b3" type="button">⇄ Ambos</button></div>
-      <div class="dedo-reproductor"><button id="dd-ant" type="button" title="Frase anterior">⏮</button><button id="dd-play" type="button" title="Reproducir / pausa">⏯</button><button id="dd-sig" type="button" title="Frase siguiente">⏭</button><button id="dd-mas" type="button" title="Ajustar el tiempo de la frase: +0,1 s">⏩0,1</button><button id="dd-menos" type="button" title="Ajustar el tiempo de la frase: −0,1 s">⏪0,1</button></div>
-      <div id="dd-estado" class="nota"></div>
-    </div>
     <div id="ayuda">⌨️ Espacio pausa · ←/→ ±2 s · reloj de una frase: ir allí · 1/2/3: voz de la frase que suena (marcado en vivo) o de las seleccionadas · Ctrl+S guarda · 🗑 quita una frase (ese tramo ya no pide cantar)</div>
     </div>
     </div>
@@ -215,6 +210,11 @@
       </div>
       <ol id="lineas"></ol>
     </div>
+    </div>
+    <div id="dedo" hidden data-no-ptr>
+      <div class="dedo-voces" id="dedo-voces"><button id="dd-v1" class="b1" type="button">1 <span id="dd-n1">Voz 1</span></button><button id="dd-v2" class="b2" type="button">2 <span id="dd-n2">Voz 2</span></button><button id="dd-v3" class="b3" type="button">⇄ Ambos</button></div>
+      <div class="dedo-reproductor"><button id="dd-ant" type="button" title="Frase anterior">⏮</button><button id="dd-play" type="button" title="Reproducir / pausa">⏯</button><button id="dd-sig" type="button" title="Frase siguiente">⏭</button><button id="dd-mas" type="button" title="Ajustar el tiempo de la frase: +0,1 s">⏩0,1</button><button id="dd-menos" type="button" title="Ajustar el tiempo de la frase: −0,1 s">⏪0,1</button></div>
+      <div id="dd-estado" class="nota"></div>
     </div>
   </div>
 
