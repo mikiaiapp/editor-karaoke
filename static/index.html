@@ -340,6 +340,14 @@
 </div>
 
 <!-- Cola de canciones por editar -->
+<div id="acon-modal" hidden>
+  <div class="ventana">
+    <div class="ventana-cab"><strong id="acon-tit">🎯 Canciones aconsejadas</strong><button id="acon-cerrar">✖</button></div>
+    <p id="acon-resumen" class="nota"></p>
+    <div id="acon-lista"></div>
+  </div>
+</div>
+
 <div id="rev-modal" hidden>
   <div class="ventana">
     <div class="ventana-cab"><strong>🩺 Cola de revisión</strong><button id="rev-cerrar">✖</button></div>
@@ -372,6 +380,7 @@
       <p id="kp-mic-msg" class="nota"></p>
       <p id="kp-video-msg" class="nota"></p>
       <p id="kp-record" class="nota"></p>
+      <div id="kp-consejo" class="kp-consejo"></div>
       <details class="info" id="kp-opciones"><summary>⚙️ Opciones (sonido, micrófono, retardo y dificultad)</summary>
         <div class="kp-bloque" id="kp-alterna-fila" hidden><b>👥 Cantantes</b>
           <select id="kp-alterna"><option value="0">Un cantante</option><option value="1">Dos cantantes: frases alternas</option></select></div>

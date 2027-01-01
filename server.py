@@ -186,6 +186,20 @@ def importar_cola_android(uid, raiz_):
             pass
 
 
+def _tono_medio(lineas):
+    t = [n["tono"] for l in lineas for n in l["notas"] if n["t"] in (":", "*")]
+    return round(sum(t) / len(t)) if t else -1
+
+
+def tonos_cancion(modelo):
+    """Tono medio de la canción y, en un dúo, el de cada voz (y quién la canta si el fichero lo dice): para aconsejar qué voz le va a cada uno."""
+    ls = modelo["lineas"]
+    duo = bool(modelo.get("cantantes")) or any(l["voz"] == 2 for l in ls)
+    cant = modelo.get("cantantes") or [None, None]
+    return {"pitch": _tono_medio(ls), "pitchA": _tono_medio([l for l in ls if l["voz"] in (1, 3)]) if duo else -1,
+            "pitchB": _tono_medio([l for l in ls if l["voz"] in (2, 3)]) if duo else -1, "singerA": cant[0] or "", "singerB": cant[1] or ""}
+
+
 def listar(uid):
     r = raiz(uid)
     if not r or not os.path.isdir(r):
@@ -204,9 +218,13 @@ def listar(uid):
                 except OSError:
                     crudo = b""
                 cab = cabeceras_rapidas(txt)
-                _cache_lista[clave] = {"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
+                try:
+                    tonos = tonos_cancion(u.leer_fichero(txt)[0])
+                except Exception:
+                    tonos = {"pitch": -1, "pitchA": -1, "pitchB": -1, "singerA": "", "singerB": ""}
+                _cache_lista[clave] = dict(tonos, **{"duo": b"\nP2" in crudo, "titulo": cab.get("TITLE", n), "artista": cab.get("ARTIST", ""),
                                        "genero": cab.get("GENRE", ""), "idioma": cab.get("LANGUAGE", ""), "anio": cab.get("YEAR", ""),
-                                       "cover": imagen_de_portada(c, cab, txt), "video": fichero_real(c, cab.get("VIDEO"))}
+                                       "cover": imagen_de_portada(c, cab, txt), "video": fichero_real(c, cab.get("VIDEO"))})
             e = dict(_cache_lista[clave], nombre=nid, mtime=mt)
             m = re.search(r"\[([^\]]+)\]\s*$", os.path.splitext(fichero)[0])
             if k and m:
@@ -672,6 +690,82 @@ def perfil_jugador(todas, nombre):
     return {"logros": logros_de(filas), "racha": mejor, "racha_actual": actual}
 
 
+# ---------- Consejos según el tono de voz (mismos criterios que la app de Android) ----------
+def ajuste_voz(centro, pitch):
+    """-1 grave, 0 a su medida, 1 aguda (a partir de 4 semitonos de diferencia)."""
+    return 0 if pitch < 0 else (1 if pitch - centro >= 4 else (-1 if pitch - centro <= -4 else 0))
+
+
+def centros_voz(uid, lista=None):
+    """{jugador: tono medio que suele cantar}: media de los tonos de las canciones cantadas (la mejor puntuación de cada una), ponderada por la
+    puntuación. Solo con 2 canciones distintas o más."""
+    tono = {c["nombre"]: c["pitch"] for c in (lista if lista is not None else listar(uid)) if c.get("pitch", -1) >= 0}
+    mejor = {}
+    for p in puntuaciones_todas(uid):
+        if p["cancion"] in tono and p["puntos"] > 0:
+            k = (p["jugador"], p["cancion"])
+            mejor[k] = max(mejor.get(k, 0), p["puntos"])
+    por = {}
+    for (j, c), pts in mejor.items():
+        por.setdefault(j, []).append((tono[c], pts))
+    return {j: round(sum(t * p for t, p in v) / sum(p for _, p in v)) for j, v in por.items() if len(v) >= 2}
+
+
+def consejo_voz(centros, pitch):
+    """Quién debería cantar una voz de tono medio `pitch`: {"texto", "bien"} o None."""
+    if pitch < 0 or not centros:
+        return None
+    ajustan = sorted((j for j, c in centros.items() if ajuste_voz(c, pitch) == 0), key=lambda j: abs(centros[j] - pitch))
+    if ajustan:
+        return {"texto": "Le va bien a " + ", ".join(ajustan[:3]), "bien": True}
+    j = min(centros, key=lambda k: abs(centros[k] - pitch))
+    return {"texto": "%s para todos (la más cercana: %s)" % ("Aguda" if pitch > centros[j] else "Grave", j), "bien": False}
+
+
+def consejos_cancion(uid, nombre):
+    """Consejos para la pantalla de preparar una canción: uno, o dos (uno por voz) si es un dúo."""
+    lista = listar(uid)
+    c = next((x for x in lista if x["nombre"] == nombre), None)
+    if not c:
+        return []
+    centros = centros_voz(uid, lista)
+    recientes = {}
+    for p in puntuaciones_todas(uid):
+        recientes[p["jugador"]] = max(recientes.get(p["jugador"], 0), p["fecha"])
+    top = sorted(centros, key=lambda j: -recientes.get(j, 0))[:8]
+    centros = {j: centros[j] for j in top}
+    if c.get("duo") and c.get("pitchA", -1) >= 0 and c.get("pitchB", -1) >= 0:
+        res = []
+        for i, (pitch, quien) in enumerate(((c["pitchA"], c["singerA"]), (c["pitchB"], c["singerB"]))):
+            x = consejo_voz(centros, pitch)
+            if x:
+                x["texto"] = "Voz %d%s: %s" % (i + 1, " (%s)" % quien if quien else "", x["texto"])
+                res.append(x)
+        return res
+    x = consejo_voz(centros, c["pitch"])
+    return [x] if x else []
+
+
+def canciones_aconsejadas(uid, jugador):
+    """Canciones que van con la voz de un jugador (a menos de 4 semitonos de su tono medio), de más a menos cercanas; en un dúo cuenta la voz que mejor le va."""
+    lista = listar(uid)
+    centro = centros_voz(uid, lista).get(jugador)
+    if centro is None:
+        return {"centro": None, "canciones": []}
+    cantadas = {p["cancion"] for p in puntuaciones_todas(uid) if p["jugador"] == jugador}
+    res = []
+    for c in lista:
+        if c.get("pitch", -1) < 0:
+            continue
+        opciones = [(1, c["pitchA"]), (2, c["pitchB"])] if c.get("duo") and c.get("pitchA", -1) >= 0 and c.get("pitchB", -1) >= 0 else [(0, c["pitch"])]
+        voz, p = min(opciones, key=lambda o: abs(o[1] - centro))
+        if ajuste_voz(centro, p) == 0:
+            res.append({"nombre": c["nombre"], "titulo": c["titulo"], "artista": c["artista"], "cover": c.get("cover"), "duo": bool(c.get("duo")),
+                        "voz": voz, "dif": p - centro, "cantada": c["nombre"] in cantadas})
+    res.sort(key=lambda x: (abs(x["dif"]), x["cantada"]))
+    return {"centro": centro, "canciones": res[:80], "total": len(res)}
+
+
 # ---------- HTTP ----------
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -809,6 +903,10 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({"resultados": caratulas_buscar(q.get("q", [""])[0])})
             except (OSError, ValueError) as e:
                 return self._json({"error": "No se ha podido buscar en Deezer: %s" % e}, 502)
+        if ruta == "/api/karaoke/consejo":
+            return self._json({"consejos": consejos_cancion(uid, q.get("c", [""])[0])})
+        if ruta == "/api/karaoke/aconsejadas":
+            return self._json(canciones_aconsejadas(uid, q.get("j", [""])[0]))
         if ruta == "/api/karaoke/jugadores":
             ultimo = {f["jugador"]: f["f"] for f in db.q("SELECT jugador, MAX(fecha) AS f FROM puntuaciones WHERE usuario_id=? GROUP BY jugador", (uid,))}
             for d in jsonl_leer(uid):                      # también los jugadores de la app de Android

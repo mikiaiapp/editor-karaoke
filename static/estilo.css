@@ -380,8 +380,8 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
 .ini-cola{background:var(--mag);border-radius:14px;padding:3px 14px;font-weight:700;font-size:14px}.ini-cola[hidden]{display:none}
 #campana{position:relative}
 #campana .insignia{margin-left:2px}
-#cola-modal,#rev-modal{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px}
-#cola-modal[hidden],#rev-modal[hidden]{display:none}
+#cola-modal,#rev-modal,#acon-modal{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px}
+#cola-modal[hidden],#rev-modal[hidden],#acon-modal[hidden]{display:none}
 #cola-lista{overflow:auto;flex:1;display:grid;gap:8px;margin-bottom:10px}
 .cola-item{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;background:var(--cristal);border:2px solid var(--borde);border-radius:14px;padding:8px 10px}
 .cola-item img,.cola-item .sin{width:54px;height:54px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,var(--vio2),#2a0a52);display:flex;align-items:center;justify-content:center;font-size:24px}
@@ -585,3 +585,5 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 
 
 @media (pointer:coarse){#envivo-etq{display:none!important}}      /* en el móvil no hay teclas 1·2·3: la voz se cambia con el selector de cada frase */
+
+.pt-acon{margin:6px 0}.kp-consejo{display:flex;flex-direction:column;gap:2px;margin:4px 0}.kp-consejo .bien{color:#81c784}.kp-consejo .ojo{color:#ffb74d}

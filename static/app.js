@@ -1155,6 +1155,26 @@ async function entrar() {
 S.periodo = "todo";
 document.querySelectorAll("#pt-periodo button").forEach((b) => { b.onclick = () => { S.periodo = b.dataset.p; document.querySelectorAll("#pt-periodo button").forEach((x) => x.classList.toggle("sel", x === b)); cargarPuntos(); }; });
 const COLORES_JUG = ["#00e5ff", "#ff4081", "#ffd600", "#69f0ae", "#ce93d8", "#ff9100", "#40c4ff", "#ff6e6e"];
+// Canciones aconsejadas para la voz de un jugador (según el tono de lo que ya ha cantado; igual que en la app de Android)
+async function abrirAconsejadas(jugador) {
+  const lista = $("acon-lista"), resumen = $("acon-resumen");
+  $("acon-tit").textContent = "🎯 Para " + Karaoke.avatarDe(jugador) + " " + jugador; $("acon-modal").hidden = false;
+  resumen.textContent = "";
+  lista.replaceChildren(el("div", {className: "cola-vacia", textContent: "Buscando canciones que vayan con su voz…"}));
+  let r;
+  try { r = await api("/api/karaoke/aconsejadas?j=" + encodeURIComponent(jugador)); } catch (e) { lista.replaceChildren(el("div", {className: "cola-vacia", textContent: "⚠️ " + e.message})); return; }
+  if (r.centro === null) { lista.replaceChildren(el("div", {className: "cola-vacia", textContent: "Todavía no sé su tono de voz: hacen falta al menos 2 canciones distintas cantadas."})); return; }
+  resumen.textContent = "Su voz ronda el tono " + r.centro + " (según lo que ha cantado). " + r.total + " canciones le van a la medida" + (r.total > r.canciones.length ? " (las " + r.canciones.length + " más ajustadas)" : "") + ".";
+  if (!r.canciones.length) { lista.replaceChildren(el("div", {className: "cola-vacia", textContent: "No hay canciones dentro de su rango."})); return; }
+  lista.replaceChildren(...r.canciones.map((x) => {
+    const img = x.cover ? el("img", {src: urlMedio(x.nombre, x.cover), alt: "", loading: "lazy"}) : el("div", {className: "sin", textContent: "🎤"});
+    const ir = el("button", {className: "principal", textContent: "🎤 Cantar"});
+    ir.onclick = () => { try { localStorage.setItem("ek_kar_u1", jugador); } catch (e) { /* */ } $("acon-modal").hidden = true; S.modo = "karaoke"; Karaoke.preparar(x.nombre); };
+    const nota = (x.dif === 0 ? "a su medida" : x.dif > 0 ? "algo aguda (+" + x.dif + ")" : "algo grave (" + x.dif + ")") + (x.duo ? " · dúo: su voz sería la " + x.voz : "") + (x.cantada ? " · ya la ha cantado" : " · aún sin cantar");
+    return el("div", {className: "cola-item"}, img, el("div", {}, el("div", {className: "t", textContent: (x.artista ? x.artista + " — " : "") + x.titulo}), el("div", {className: "a", textContent: nota})), ir);
+  }));
+}
+$("acon-cerrar").onclick = () => { $("acon-modal").hidden = true; };
 async function cargarPuntos() {
   let d;
   try { d = await api("/api/karaoke/puntos?p=" + S.periodo); } catch (e) { return; }
@@ -1173,6 +1193,8 @@ async function cargarPuntos() {
         el("div", {className: "pt-media"}, el("b", {textContent: j.media}), el("small", {textContent: "media"}))),
       el("div", {className: "pt-barra"}, barra),
       el("div", {className: "pt-mejor", textContent: "🏆 Mejor: " + j.mejor.puntos + " · " + j.mejor.titulo}),
+      el("button", {type: "button", className: "pt-acon", textContent: "🎯 Canciones aconsejadas", title: "Canciones que van con el tono de voz de " + j.nombre,
+        onclick: (ev) => { ev.stopPropagation(); abrirAconsejadas(j.nombre); }}),
       el("div", {className: "pt-mejor", textContent: "🔥 Racha: " + (j.racha_actual ? j.racha_actual + " días seguidos ahora · " : "") + "mejor " + j.racha + (j.racha === 1 ? " día" : " días")}),
       el("div", {className: "pt-logros"}, ...j.logros.map((l) => el("span", {textContent: l}))), detalle);
     tarjeta.onclick = () => { detalle.hidden = !detalle.hidden; };
