@@ -382,7 +382,7 @@ button,.tarjeta-cancion,#abc button{touch-action:manipulation;-webkit-tap-highli
 #campana .insignia{margin-left:2px}
 #cola-modal,#rev-modal,#acon-modal,#part-modal{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px}
 #cola-modal[hidden],#rev-modal[hidden],#acon-modal[hidden],#part-modal[hidden]{display:none}
-#cola-lista{overflow:auto;flex:1;display:grid;gap:8px;margin-bottom:10px}
+#cola-lista,#rev-lista,#acon-lista,#part-lista{overflow-y:auto;min-height:0;flex:1;display:grid;gap:8px;align-content:start;margin-bottom:10px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .cola-item{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;background:var(--cristal);border:2px solid var(--borde);border-radius:14px;padding:8px 10px}
 .cola-item img,.cola-item .sin{width:54px;height:54px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,var(--vio2),#2a0a52);display:flex;align-items:center;justify-content:center;font-size:24px}
 .cola-item .t{font-weight:700}.cola-item .a{color:var(--lila);font-size:13px}.cola-item .n{font-size:12.5px;color:#eadcf3;margin-top:2px}
@@ -589,3 +589,7 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 .pt-acon{margin:6px 0}.kp-consejo{display:flex;flex-direction:column;gap:2px;margin:4px 0}.kp-consejo .bien{color:#81c784}.kp-consejo .ojo{color:#ffb74d}
 
 .cola-item.anulada{opacity:.55}.cola-item.anulada .t{text-decoration:line-through}
+
+/* ventanas con lista larga (cola, revisión, aconsejadas, partidas): la ventana no pasa de la pantalla y solo se desplaza la lista */
+#cola-modal .ventana,#rev-modal .ventana,#acon-modal .ventana,#part-modal .ventana{max-height:88vh;max-height:88dvh;overflow:hidden}
+#cola-modal .ventana>.nota,#rev-modal .ventana>.nota,#acon-modal .ventana>.nota,#part-modal .ventana>.nota{flex:none}
