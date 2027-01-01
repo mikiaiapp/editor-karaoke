@@ -61,7 +61,7 @@ flowchart LR
 - 🔤 **Revisión ortográfica de la letra** con sugerencias de un clic (español, inglés, italiano, portugués y alemán; los diccionarios se descargan la primera vez).
 - 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».
 - 🏷️ **Edita título, artista, género, año, idioma y carátula** (buscada en Deezer o subida) sin salir del editor.
-- 📝 **Pega o sube la letra buena (.txt) y se alinea con el audio**: antes se limpia y se analiza (secciones, repeticiones, acordes, parecido con la canción) y después marca las frases que casi no se oyen.
+- 📝 **Pega o sube la letra buena (.txt) y se alinea con el audio**: antes se limpia y se analiza (secciones, repeticiones, acordes, parecido con la canción) y, si los encabezados nombran a los cantantes (`[Verse 1: The Weeknd]`), reparte las voces del dúo y después marca las frases que casi no se oyen.
 - 👥 **Dúos con dos micrófonos**, cada jugador con su nombre, **avatar** y color.
 - 🏅 **Logros y rachas por día** (debut, 10 y 50 canciones, más de 5000 y 8000 puntos, superación, 3 y 7 días seguidos): se anuncian al terminar la canción y se ven en el panel de puntos.
 - ⏱️ **Calibración automática del retardo**: sonarán 6 pitidos por los altavoces y la app mide cuánto tardan en llegar por el micrófono (Opciones de la preparación).
