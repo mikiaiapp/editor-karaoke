@@ -784,6 +784,37 @@ $("t-aplicar").onclick = () => {
 };
 
 
+// ---------- Manejo con el dedo (tablet y móvil): barra inferior con botones grandes ----------
+const tactil = matchMedia("(pointer: coarse)");
+function dianaDedo() { return S.sel.size ? [...S.sel].sort((a, b) => a - b) : (S.activa >= 0 ? [S.activa] : []); }
+function actualizarDedo() {
+  const v = !!(S.modelo && tactil.matches && S.vista === "editor");
+  $("dedo").hidden = !v; document.body.classList.toggle("con-dedo", v);
+  if (!v) return;
+  const duo = $("esduo").checked;
+  $("dedo-voces").hidden = !duo;
+  $("dd-n1").textContent = nombreVoz(1); $("dd-n2").textContent = nombreVoz(2);
+  const d = dianaDedo();
+  $("dd-estado").textContent = d.length ? (S.sel.size ? d.length + " frases seleccionadas" : "Frase " + (d[0] + 1) + " (la que suena)") : "Reproduce o toca una frase";
+}
+tactil.addEventListener && tactil.addEventListener("change", actualizarDedo);
+setInterval(actualizarDedo, 400);
+[["dd-v1", 1], ["dd-v2", 2], ["dd-v3", 3]].forEach(([id, v]) => { $(id).onclick = () => { const d = dianaDedo(); if (d.length) asignar(d, v); }; });
+$("dd-play").onclick = () => { const v = $("video"); v.paused ? v.play() : v.pause(); };
+function saltarFrase(paso) {
+  const ls = S.modelo.lineas, i = Math.max(0, Math.min(ls.length - 1, (S.activa >= 0 ? S.activa : siguienteDe($("video").currentTime) - 1) + paso));
+  if (ls[i]) { $("video").currentTime = Math.max(0, t0(ls[i]) - 0.2); $("video").play(); }
+}
+$("dd-ant").onclick = () => saltarFrase(-1); $("dd-sig").onclick = () => saltarFrase(1);
+function empujarFrases(segundos) {            // mueve las frases de la diana (o la que suena) ±0,1 s, en pulsos enteros
+  const d = dianaDedo(); if (!d.length) return;
+  const pulsos = Math.round(segundos / (15 / (parseFloat(String(S.modelo.bpm).replace(",", ".")) || 300))) || (segundos > 0 ? 1 : -1);
+  antesDeCambiar();
+  d.forEach((i) => S.modelo.lineas[i].notas.forEach((n) => { n.ini = Math.max(0, n.ini + pulsos); }));
+  S.modelo.lineas.sort((a, b) => t0(a) - t0(b)); pintarLineas();
+}
+$("dd-mas").onclick = () => empujarFrases(0.1); $("dd-menos").onclick = () => empujarFrases(-0.1);
+
 // ---------- Controles ----------
 $("esduo").onchange = () => {
   const duo = $("esduo").checked;

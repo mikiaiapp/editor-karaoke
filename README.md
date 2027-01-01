@@ -56,6 +56,7 @@ flowchart LR
 ## ✨ Lo mejor
 
 - 🎶 **Letra sílaba a sílaba**, notas doradas con destellos, onda de cada micro, comentarios por frase y rachas 🔥.
+- 👆 **Manejo con el dedo**: en tablet y móvil, barra inferior con botones grandes para voces, reproducción y ajuste fino.
 - 🌊 **Línea de tiempo con la onda del audio**: arrastra cada frase (o sus bordes) para ajustar sus tiempos, con ratón o con el dedo.
 - 🔤 **Revisión ortográfica de la letra** con sugerencias de un clic (español, inglés, italiano, portugués y alemán; los diccionarios se descargan la primera vez).
 - 🩺 **Cola de revisión automática**: las canciones con más huecos, frases raras o dúos sin repartir salen primero, con «Siguiente a revisar».

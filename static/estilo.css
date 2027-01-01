@@ -553,3 +553,16 @@ body.navidad{background:linear-gradient(135deg,#7f1d2d 0%,#1a0a3a 48%,#14532d 10
 .or-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde)}.or-sug{background:#ff4081;color:#fff}
 
 #linea-caja{margin-top:8px}#linea{width:100%;height:150px;display:block;border-radius:10px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}.li-barra{gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.li-barra button{padding:4px 10px}
+
+/* Manejo con el dedo */
+#dedo{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(18,0,43,.96);border-top:2px solid var(--borde);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+#dedo[hidden]{display:none}
+.dedo-voces,.dedo-reproductor{display:flex;gap:8px}.dedo-voces button{flex:1;min-height:52px;font-size:17px;font-weight:800;color:#000;border-radius:14px}
+.dedo-voces .b1{background:var(--v1)}.dedo-voces .b2{background:var(--v2)}.dedo-voces .b3{background:var(--v3)}
+.dedo-reproductor button{flex:1;min-height:48px;font-size:18px;border-radius:14px}#dd-estado{text-align:center}
+body.con-dedo #vista-editor{padding-bottom:190px}
+@media (pointer:coarse){
+  .voces button,#lineas li .reloj,#lineas li .quitar,#lineas li .num{min-width:44px;min-height:44px}
+  #lineas li .texto{font-size:16px;min-height:44px}
+  #linea{height:190px}
+}
